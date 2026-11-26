@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::config::{self, ConfigRef, Edit};
 use crate::error::{Code, Error, Result};
 use crate::modrinth::{Known, Modrinth, Version};
-use crate::pack::{CONFIG, MODS, Mod, Pack, Root, Roots, Side, jar_path};
+use crate::pack::{Mod, Pack, Root, Roots, Side, jar_path};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -96,13 +96,13 @@ impl Planner<'_> {
                     let m = self.pack.get(id)?;
 
                     for root in [Root::Server, Root::Instance] {
-                        delete(m, root, &mut ops);
+                        delete(self.roots, m, root, &mut ops);
                     }
                 }
                 Change::Side { id, side } => self.relocate(self.pack.get(id)?, *side, &mut ops)?,
                 Change::Config { at, edit } => ops.push(Op::Write {
                     root: at.root,
-                    rel: format!("{CONFIG}/{}", at.file),
+                    rel: format!("{}/{}", self.roots.config(at.root), at.file),
                     bytes: config::edited(self.roots, at, edit)?,
                 }),
             }
@@ -116,8 +116,8 @@ impl Planner<'_> {
 
         for root in [Root::Server, Root::Instance] {
             if m.placed(root).is_some() {
-                delete(m, root, ops);
-                put(root, &source, ops);
+                delete(self.roots, m, root, ops);
+                put(self.roots, root, &source, ops);
             }
         }
 
@@ -132,8 +132,8 @@ impl Planner<'_> {
             Root::Instance => Root::Server,
         };
 
-        delete(m, other, ops);
-        put(other, &source, ops);
+        delete(self.roots, m, other, ops);
+        put(self.roots, other, &source, ops);
 
         Ok(())
     }
@@ -144,8 +144,8 @@ impl Planner<'_> {
 
         for root in [Root::Server, Root::Instance] {
             match (side.has(root), m.placed(root).is_some()) {
-                (true, false) => put(root, &source, ops),
-                (false, true) => delete(m, root, ops),
+                (true, false) => put(self.roots, root, &source, ops),
+                (false, true) => delete(self.roots, m, root, ops),
                 _ => {}
             }
         }
@@ -175,7 +175,7 @@ impl Planner<'_> {
 
         for root in [Root::Server, Root::Instance] {
             if side.has(root) && (root == Root::Server || self.roots.instance.is_some()) {
-                put(root, &source, ops);
+                put(self.roots, root, &source, ops);
             }
         }
 
@@ -219,7 +219,7 @@ impl Planner<'_> {
                 && self.roots.path(root).is_ok()
                 && let Some((from, placed)) = m.any()
             {
-                put(root, &jar_path(self.roots, from, placed)?, ops);
+                put(self.roots, root, &jar_path(self.roots, from, placed)?, ops);
             }
         }
 
@@ -227,19 +227,19 @@ impl Planner<'_> {
     }
 }
 
-fn delete(m: &Mod, root: Root, ops: &mut Vec<Op>) {
+fn delete(roots: &Roots, m: &Mod, root: Root, ops: &mut Vec<Op>) {
     if let Some(p) = m.placed(root) {
         ops.push(Op::Delete {
             root,
-            rel: format!("{MODS}/{}", p.file),
+            rel: format!("{}/{}", roots.content(root), p.file),
         });
     }
 }
 
-fn put(root: Root, source: &std::path::Path, ops: &mut Vec<Op>) {
+fn put(roots: &Roots, root: Root, source: &std::path::Path, ops: &mut Vec<Op>) {
     ops.push(Op::Put {
         root,
-        rel: format!("{MODS}/{}", crate::jar::file_name(source)),
+        rel: format!("{}/{}", roots.content(root), crate::jar::file_name(source)),
         source: source.to_path_buf(),
     });
 }

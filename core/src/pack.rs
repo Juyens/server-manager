@@ -7,12 +7,12 @@ use serde::{Deserialize, Serialize};
 use crate::config::{self, ConfigRef};
 use crate::error::{At, Code, Error, Result};
 use crate::jar::{self, Jar};
+use crate::platform::{self, Platform};
 use crate::process;
 
 pub const MODS: &str = "mods";
 pub const CONFIG: &str = "config";
 
-pub const GAME: &str = "server.jar";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -51,9 +51,40 @@ impl Side {
 pub struct Roots {
     pub server: PathBuf,
     pub instance: Option<PathBuf>,
+    /// The server's folders for jars and their settings.
+    pub content: &'static str,
+    pub config: &'static str,
 }
 
 impl Roots {
+    /// Folders for the server there, which decides where its jars go.
+    pub fn new(server: PathBuf, instance: Option<PathBuf>) -> Self {
+        let platform = ServerInfo::read(&server).map_or(Platform::Fabric, |i| i.platform);
+        // Plugins have no client side, so an instance means nothing to them.
+        let instance = instance.filter(|_| !platform.plugins());
+
+        Self {
+            server,
+            instance,
+            content: platform.content(),
+            config: platform.config(),
+        }
+    }
+
+    pub fn content(&self, root: Root) -> &'static str {
+        match root {
+            Root::Server => self.content,
+            Root::Instance => MODS,
+        }
+    }
+
+    pub fn config(&self, root: Root) -> &'static str {
+        match root {
+            Root::Server => self.config,
+            Root::Instance => CONFIG,
+        }
+    }
+
     pub fn path(&self, root: Root) -> Result<&Path> {
         match root {
             Root::Server => Ok(&self.server),
@@ -69,28 +100,34 @@ impl Roots {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ServerInfo {
     pub name: String,
-    pub launcher: String,
+    pub platform: Platform,
+    /// Empty for a proxy, which serves several versions.
     pub minecraft: String,
+    /// The loader's or the proxy's own version.
     pub loader: String,
+    #[serde(skip)]
+    pub launcher: String,
+    #[serde(skip)]
+    pub pre: Vec<String>,
+    #[serde(skip)]
+    pub args: Vec<String>,
 }
 
 impl ServerInfo {
     /// Any name will do for the launcher: what it holds is what counts.
     pub fn read(folder: &Path) -> Result<Self> {
-        for launcher in launchers(folder) {
-            let path = folder.join(&launcher);
+        let found = platform::detect(folder, &launchers(folder))
+            .ok_or_else(|| Error::new(Code::NotAServer, folder.display().to_string()))?;
 
-            if let Some((minecraft, loader)) = standalone(&path).or_else(|| installed(folder, &path)) {
-                return Ok(Self {
-                    name: jar::file_name(folder),
-                    launcher,
-                    minecraft,
-                    loader,
-                });
-            }
-        }
-
-        Err(Error::new(Code::NotAServer, folder.display().to_string()))
+        Ok(Self {
+            name: jar::file_name(folder),
+            platform: found.platform,
+            minecraft: found.minecraft,
+            loader: found.loader,
+            launcher: found.launcher,
+            pre: found.pre,
+            args: found.args,
+        })
     }
 }
 
@@ -107,35 +144,6 @@ fn launchers(folder: &Path) -> Vec<String> {
     names.sort_by_key(|n| (scripted.as_ref() != Some(n), n.to_lowercase()));
 
     names
-}
-
-/// The single jar from the Fabric site, which carries its own versions.
-fn standalone(launcher: &Path) -> Option<(String, String)> {
-    let props = jar::read_text(launcher, "install.properties").ok()?;
-    let get = |key: &str| {
-        props
-            .lines()
-            .find_map(|l| l.strip_prefix(key)?.strip_prefix('='))
-            .map(|v| v.trim().to_owned())
-    };
-
-    Some((get("game-version")?, get("fabric-loader-version")?))
-}
-
-/// What the Fabric installer leaves: a small launcher next to the game's jar.
-fn installed(folder: &Path, launcher: &Path) -> Option<(String, String)> {
-    jar::read_text(launcher, "fabric-server-launch.properties").ok()?;
-
-    let game = jar::read_text(&folder.join(GAME), "version.json").ok()?;
-    let game: serde_json::Value = serde_json::from_str(&game).ok()?;
-    // Long manifest lines continue on the next one after a space.
-    let manifest = jar::read_text(launcher, "META-INF/MANIFEST.MF")
-        .ok()?
-        .replace("\r\n ", "")
-        .replace("\n ", "");
-    let loader = manifest.split("fabric-loader-").nth(1)?.split(".jar").next()?;
-
-    Some((game.get("id")?.as_str()?.to_owned(), loader.to_owned()))
 }
 
 /// One jar where it sits.
@@ -191,9 +199,9 @@ pub struct Pack {
 impl Pack {
     pub fn load(roots: &Roots) -> Result<Self> {
         let info = ServerInfo::read(&roots.server)?;
-        let server = scan(&roots.server.join(MODS))?;
+        let server = scan(&roots.server.join(roots.content), info.platform)?;
         let instance = match &roots.instance {
-            Some(folder) => scan(&folder.join(MODS))?,
+            Some(folder) => scan(&folder.join(MODS), info.platform)?,
             None => BTreeMap::new(),
         };
         let mut ids: BTreeSet<&String> = server.keys().collect();
@@ -249,10 +257,10 @@ impl Pack {
 }
 
 pub fn jar_path(roots: &Roots, root: Root, placed: &Placed) -> Result<PathBuf> {
-    Ok(roots.path(root)?.join(MODS).join(&placed.file))
+    Ok(roots.path(root)?.join(roots.content(root)).join(&placed.file))
 }
 
-fn scan(folder: &Path) -> Result<BTreeMap<String, Jar>> {
+fn scan(folder: &Path, platform: Platform) -> Result<BTreeMap<String, Jar>> {
     let mut found = BTreeMap::new();
 
     if !folder.is_dir() {
@@ -277,7 +285,7 @@ fn scan(folder: &Path) -> Result<BTreeMap<String, Jar>> {
         let size = paths.len().div_ceil(workers).max(1);
         let handles: Vec<_> = paths
             .chunks(size)
-            .map(|chunk| scope.spawn(move || chunk.iter().map(|p| Jar::read(p)).collect::<Vec<_>>()))
+            .map(|chunk| scope.spawn(move || chunk.iter().map(|p| Jar::read(p, platform)).collect::<Vec<_>>()))
             .collect();
 
         handles
@@ -359,6 +367,8 @@ pub(crate) mod tests {
         let roots = Roots {
             server: dir.path().join("server"),
             instance: Some(dir.path().join("instance")),
+            content: MODS,
+            config: CONFIG,
         };
 
         for folder in [&roots.server, roots.instance.as_ref().unwrap()] {
@@ -435,7 +445,7 @@ pub(crate) mod tests {
                 ),
             ],
         );
-        zip_file(&folder.join(GAME), &[("version.json", br#"{"id":"1.21.4"}"#)]);
+        zip_file(&folder.join("server.jar"), &[("version.json", br#"{"id":"1.21.4"}"#)]);
 
         let info = ServerInfo::read(&folder).unwrap();
 

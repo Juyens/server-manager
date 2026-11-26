@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use crate::diagnose::{self, Cause};
 use crate::error::{At, Code, Error, Result};
-use crate::pack::{CONFIG, GAME, MODS, Root, Roots, ServerInfo};
+use crate::pack::{CONFIG, Root, Roots, ServerInfo};
 use crate::plan::Op;
 use crate::process::{self, Launch, READY, Running};
 use crate::{transaction, util};
@@ -23,12 +23,23 @@ const LINGER: Duration = Duration::from_secs(10);
 
 /// What a server needs to start. The world is not copied: it may be huge, and
 /// half a world does not load. Only its datapacks go, onto a fresh one.
-const FOLDERS: [&str; 5] = [MODS, CONFIG, "libraries", "versions", ".fabric"];
-const FILES: [&str; 4] = [
+/// Paper keeps its own settings in config/ too, next to the plugins'.
+const FOLDERS: [&str; 5] = [CONFIG, "libraries", "versions", ".fabric", "cache"];
+const FILES: [&str; 14] = [
     "eula.txt",
     "server.properties",
     "fabric-server-launcher.properties",
-    GAME,
+    "server.jar",
+    "user_jvm_args.txt",
+    "bukkit.yml",
+    "spigot.yml",
+    "commands.yml",
+    "permissions.yml",
+    "help.yml",
+    "velocity.toml",
+    "forwarding.secret",
+    "ops.json",
+    "whitelist.json",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,10 +62,7 @@ pub fn run(
     check(cancel)?;
 
     let ops: Vec<Op> = ops.iter().filter(|o| o.root() == Root::Server).cloned().collect();
-    let roots = Roots {
-        server: copy.clone(),
-        instance: None,
-    };
+    let roots = Roots::new(copy.clone(), None);
     transaction::apply(&roots, &ops, &scratch.join("replaced"))?;
 
     let mut launch = Launch {
@@ -72,7 +80,7 @@ pub fn run(
 fn prepare(server: &Path, info: &ServerInfo, copy: &Path) -> Result<()> {
     fs::create_dir_all(copy).at(copy)?;
 
-    for name in FOLDERS {
+    for name in FOLDERS.iter().copied().chain([info.platform.content()]) {
         let from = server.join(name);
 
         if from.is_dir() {
@@ -80,7 +88,7 @@ fn prepare(server: &Path, info: &ServerInfo, copy: &Path) -> Result<()> {
         }
     }
 
-    for name in FILES.iter().copied().chain([info.launcher.as_str()]) {
+    for name in FILES.iter().copied().chain([info.launcher.as_str()]).filter(|n| !n.is_empty()) {
         let from = server.join(name);
 
         if from.is_file() {
@@ -105,6 +113,27 @@ fn prepare(server: &Path, info: &ServerInfo, copy: &Path) -> Result<()> {
 
 /// Keep the copy off the real ports and off the network.
 fn isolate(copy: &Path) -> Result<()> {
+    let velocity = copy.join("velocity.toml");
+
+    if velocity.is_file() {
+        let port = free_port();
+        crate::network::set_bind(&velocity, &format!("127.0.0.1:{port}"))?;
+    }
+
+    isolate_properties(copy)
+}
+
+fn free_port() -> u16 {
+    TcpListener::bind(("127.0.0.1", 0))
+        .and_then(|l| l.local_addr())
+        .map_or(25599, |a| a.port())
+}
+
+fn isolate_properties(copy: &Path) -> Result<()> {
+    if !copy.join("server.properties").is_file() {
+        return Ok(());
+    }
+
     let path = copy.join("server.properties");
     let text = fs::read_to_string(&path).unwrap_or_default();
     let port = TcpListener::bind(("127.0.0.1", 0))

@@ -10,24 +10,39 @@ use crate::util;
 
 const DEFAULT_MEMORY_MB: u32 = 4096;
 
+/// One server folder the app knows about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Entry {
+    pub path: PathBuf,
+    #[serde(default)]
+    pub instance: Option<PathBuf>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
-    pub server: Option<PathBuf>,
-    pub instance: Option<PathBuf>,
+    pub servers: Vec<Entry>,
+    pub current: Option<PathBuf>,
     pub memory_mb: u32,
     pub java: Option<PathBuf>,
     pub beta: bool,
+    /// From the first version, which knew one server only.
+    #[serde(skip_serializing)]
+    server: Option<PathBuf>,
+    #[serde(skip_serializing)]
+    instance: Option<PathBuf>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            server: None,
-            instance: None,
+            servers: Vec::new(),
+            current: None,
             memory_mb: DEFAULT_MEMORY_MB,
             java: None,
             beta: false,
+            server: None,
+            instance: None,
         }
     }
 }
@@ -35,10 +50,18 @@ impl Default for Settings {
 impl Settings {
     /// Missing or unreadable settings are the same as none.
     pub fn load(path: &Path) -> Self {
-        fs::read_to_string(path)
+        let mut settings: Self = fs::read_to_string(path)
             .ok()
             .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default()
+            .unwrap_or_default();
+
+        if let Some(path) = settings.server.take() {
+            let instance = settings.instance.take();
+            settings.current.get_or_insert(path.clone());
+            settings.servers.push(Entry { path, instance });
+        }
+
+        settings
     }
 
     pub fn save(&self, path: &Path) -> Result<()> {
@@ -47,13 +70,21 @@ impl Settings {
         util::write_fresh(path, text.as_bytes())
     }
 
-    pub fn roots(&self) -> Result<Roots> {
-        let server = self.server.clone().ok_or_else(|| Error::new(Code::NotAServer, ""))?;
+    pub fn entry(&self, path: &Path) -> Option<&Entry> {
+        self.servers.iter().find(|e| e.path == path)
+    }
 
-        Ok(Roots {
-            server,
-            instance: self.instance.clone().filter(|p| p.is_dir()),
-        })
+    /// Folders for a server, the current one when none is named.
+    pub fn roots(&self, path: Option<&Path>) -> Result<Roots> {
+        let path = path
+            .or(self.current.as_deref())
+            .ok_or_else(|| Error::new(Code::NotAServer, ""))?;
+        let instance = self
+            .entry(path)
+            .and_then(|e| e.instance.clone())
+            .filter(|p| p.is_dir());
+
+        Ok(Roots::new(path.to_path_buf(), instance))
     }
 }
 
@@ -86,11 +117,20 @@ mod tests {
         let settings = Settings {
             memory_mb: 6144,
             beta: true,
+            servers: vec![Entry {
+                path: "a".into(),
+                instance: None,
+            }],
             ..Settings::default()
         };
 
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path), settings);
+
+        fs::write(&path, r#"{"server": "old", "instance": "inst"}"#).unwrap();
+        let old = Settings::load(&path);
+        assert_eq!(old.current.as_deref(), Some(Path::new("old")));
+        assert_eq!(old.servers[0].instance.as_deref(), Some(Path::new("inst")));
 
         fs::write(&path, "{ nope").unwrap();
         assert_eq!(Settings::load(&path), Settings::default());

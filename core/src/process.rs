@@ -13,28 +13,32 @@ use crate::error::{At, Code, Error, Result};
 /// What the server prints once it accepts players.
 pub const READY: &str = "Done (";
 
-const STOP: &str = "stop";
-
 const SCRIPTS: [&str; 5] = ["start.bat", "start.cmd", "run.bat", "start.sh", "run.sh"];
 
 #[derive(Debug, Clone)]
 pub struct Launch {
     pub java: PathBuf,
     pub folder: PathBuf,
-    pub launcher: String,
+    /// JVM argument files that go before the memory setting.
+    pub pre: Vec<String>,
     pub memory_mb: u32,
     pub flags: Vec<String>,
+    /// What follows the JVM flags: a jar to run, or an arguments file.
+    pub args: Vec<String>,
+    /// The console command that stops it while saving.
+    pub stop: String,
 }
 
 impl Launch {
     fn command(&self) -> Command {
         let mut command = Command::new(&self.java);
         command
+            .args(&self.pre)
             .arg(format!("-Xms{}M", self.memory_mb))
             .arg(format!("-Xmx{}M", self.memory_mb))
             .args(&self.flags)
             .args(["-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"])
-            .args(["-jar", &self.launcher, "nogui"])
+            .args(&self.args)
             .current_dir(&self.folder)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -50,6 +54,7 @@ pub struct Running {
     child: Arc<Mutex<Child>>,
     stdin: ChildStdin,
     readers: Vec<JoinHandle<()>>,
+    stop: String,
 }
 
 impl Running {
@@ -66,6 +71,7 @@ impl Running {
             child: Arc::new(Mutex::new(child)),
             stdin,
             readers,
+            stop: launch.stop.clone(),
         })
     }
 
@@ -79,7 +85,8 @@ impl Running {
     }
 
     pub fn stop(&mut self) -> Result<()> {
-        self.send(STOP)
+        let stop = self.stop.clone();
+        self.send(&stop)
     }
 
     /// The exit code once it has ended.

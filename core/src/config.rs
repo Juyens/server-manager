@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::error::{At, Code, Error, Result};
-use crate::pack::{CONFIG, Mod, Root, Roots};
+use crate::pack::{Mod, Root, Roots};
 
 /// Larger files are data, not settings.
 const MAX_SIZE: u64 = 256 * 1024;
@@ -97,7 +97,7 @@ pub fn path(roots: &Roots, at: &ConfigRef) -> Result<PathBuf> {
         return Err(Error::new(Code::BadConfig, &at.file));
     }
 
-    Ok(roots.path(at.root)?.join(CONFIG).join(&at.file))
+    Ok(roots.path(at.root)?.join(roots.config(at.root)).join(&at.file))
 }
 
 pub fn open(roots: &Roots, at: &ConfigRef) -> Result<Document> {
@@ -127,7 +127,8 @@ fn read(path: &Path) -> Result<String> {
     String::from_utf8(bytes).map_err(|_| Error::new(Code::BadConfig, crate::jar::file_name(path)))
 }
 
-fn apply(file: &str, text: &str, values: &[FieldValue]) -> Result<String> {
+/// Set some values in the text of a file, leaving everything else as it was.
+pub fn apply(file: &str, text: &str, values: &[FieldValue]) -> Result<String> {
     let fields = parse(file, text);
     let mut edits = Vec::new();
 
@@ -519,7 +520,7 @@ pub fn attach(roots: &Roots, mods: &mut [Mod]) -> Result<()> {
     for root in [Root::Server, Root::Instance] {
         let Ok(folder) = roots.path(root) else { continue };
         let mut files = Vec::new();
-        walk(&folder.join(CONFIG), "", 0, &mut files);
+        walk(&folder.join(roots.config(root)), "", 0, &mut files);
         files.sort();
 
         for file in files {
@@ -762,7 +763,7 @@ mod tests {
             put(&roots, Root::Server, id, "1", &[]);
         }
 
-        let config = roots.server.join(CONFIG);
+        let config = roots.server.join(crate::pack::CONFIG);
         fs::create_dir_all(config.join("jobsplus")).unwrap();
         fs::write(config.join("jobsplus/jobsplus-common.yaml"), "a: 1\n").unwrap();
         fs::write(config.join("styled-chat.json"), "{}").unwrap();

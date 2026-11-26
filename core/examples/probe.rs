@@ -13,10 +13,7 @@ use smm_core::{config, export, java, trial};
 
 fn main() -> smm_core::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let roots = Roots {
-        server: PathBuf::from(&args[0]),
-        instance: Some(PathBuf::from(&args[1])),
-    };
+    let roots = Roots::new(PathBuf::from(&args[0]), Some(PathBuf::from(&args[1])));
     let scratch = std::env::temp_dir().join("smm-probe");
     let modrinth = Modrinth::new(scratch.join("cache"));
 
@@ -82,7 +79,9 @@ fn main() -> smm_core::Result<()> {
     let launch = Launch {
         java: java.path,
         folder: roots.server.clone(),
-        launcher: pack.info.launcher.clone(),
+        pre: pack.info.pre.clone(),
+        args: pack.info.args.clone(),
+        stop: pack.info.platform.stop().to_owned(),
         memory_mb: 4096,
         flags: process::script_flags(&roots.server),
     };

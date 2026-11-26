@@ -30,6 +30,9 @@ pub enum Code {
     BadConfig,
     Stale,
     Cancelled,
+    /// Its settings appear only after it has started once.
+    NotStarted,
+    Unsupported,
 }
 
 impl Error {
