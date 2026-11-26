@@ -8,8 +8,8 @@ use serde::{Deserialize, Serialize};
 use crate::config::{self, ConfigRef, Edit};
 use crate::error::{Code, Error, Result};
 use crate::modrinth::{FROM_HANGAR, Known, Modrinth, Target, Version};
-use crate::sources::{self, Record, Sources};
 use crate::pack::{Mod, Pack, Root, Roots, Side, jar_path};
+use crate::sources::{self, Record, Sources};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -50,8 +50,15 @@ pub enum Op {
         /// Where it came from, when only a record can tell later.
         origin: Option<Record>,
     },
-    Delete { root: Root, rel: String },
-    Write { root: Root, rel: String, bytes: Vec<u8> },
+    Delete {
+        root: Root,
+        rel: String,
+    },
+    Write {
+        root: Root,
+        rel: String,
+        bytes: Vec<u8>,
+    },
 }
 
 impl Op {

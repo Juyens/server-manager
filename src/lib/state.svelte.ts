@@ -145,7 +145,7 @@ class Store {
     this.ready = true;
 
     if (settings.current && this.item?.info) {
-      this.view = "mods";
+      this.view = this.item.info.platform === "velocity" ? "network" : "mods";
       await this.#enter();
     }
 
@@ -509,8 +509,7 @@ class Store {
     });
   }
 
-  async forget() {
-    const path = this.path;
+  async forget(path = this.path) {
     this.dialog = null;
     if (path) await this.run(async () => this.settled(await api.forget(path), "servers"));
   }

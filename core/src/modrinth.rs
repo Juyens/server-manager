@@ -37,7 +37,11 @@ impl Target {
     }
 
     fn versions(&self) -> Vec<&str> {
-        if self.minecraft.is_empty() { Vec::new() } else { vec![self.minecraft.as_str()] }
+        if self.minecraft.is_empty() {
+            Vec::new()
+        } else {
+            vec![self.minecraft.as_str()]
+        }
     }
 }
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -143,7 +147,11 @@ pub struct Hashes {
 
 impl Hashes {
     fn key(&self) -> &str {
-        let hash = if self.sha512.is_empty() { &self.sha256 } else { &self.sha512 };
+        let hash = if self.sha512.is_empty() {
+            &self.sha256
+        } else {
+            &self.sha512
+        };
 
         &hash[..16.min(hash.len())]
     }
@@ -310,7 +318,10 @@ impl Modrinth {
     }
 
     fn search_hangar(&self, text: &str, target: &Target, platform: &str) -> Result<Vec<Hit>> {
-        let mut url = format!("{HANGAR}/projects?limit=10&platform={platform}&q={}", encode(text.trim()));
+        let mut url = format!(
+            "{HANGAR}/projects?limit=10&platform={platform}&q={}",
+            encode(text.trim())
+        );
 
         if !target.minecraft.is_empty() {
             url.push_str(&format!("&version={}", encode(&target.minecraft)));
@@ -347,7 +358,10 @@ impl Modrinth {
                 );
 
                 if !target.minecraft.is_empty() {
-                    url.push_str(&format!("&game_versions={}", encode(&json!(target.versions()).to_string())));
+                    url.push_str(&format!(
+                        "&game_versions={}",
+                        encode(&json!(target.versions()).to_string())
+                    ));
                 }
 
                 self.read(&url)?
@@ -361,14 +375,23 @@ impl Modrinth {
         };
         let any = versions.iter().max_by(|a, b| a.date_published.cmp(&b.date_published));
 
-        (if beta { any } else { newest("release").or_else(|| newest("beta")).or(any) })
-            .cloned()
-            .ok_or_else(|| Error::new(Code::NoCompatibleVersion, project))
+        (if beta {
+            any
+        } else {
+            newest("release").or_else(|| newest("beta")).or(any)
+        })
+        .cloned()
+        .ok_or_else(|| Error::new(Code::NoCompatibleVersion, project))
     }
 
     fn hangar_versions(&self, slug: &str, target: &Target) -> Result<Vec<Version>> {
-        let platform = target.hangar.ok_or_else(|| Error::new(Code::NoCompatibleVersion, slug))?;
-        let mut url = format!("{HANGAR}/projects/{}/versions?limit=25&platform={platform}", encode(slug));
+        let platform = target
+            .hangar
+            .ok_or_else(|| Error::new(Code::NoCompatibleVersion, slug))?;
+        let mut url = format!(
+            "{HANGAR}/projects/{}/versions?limit=25&platform={platform}",
+            encode(slug)
+        );
 
         if !target.minecraft.is_empty() {
             url.push_str(&format!("&platformVersion={}", encode(&target.minecraft)));
@@ -403,14 +426,16 @@ impl Modrinth {
     /// The picture of each project that has one, for jars without their own.
     /// Pictures are a nicety, so a project that cannot be asked is skipped.
     pub fn pictures(&self, projects: &[&String]) -> HashMap<String, String> {
-        let (hangar, modrinth): (Vec<&String>, Vec<&String>) = projects.iter().partition(|p| p.starts_with(FROM_HANGAR));
+        let (hangar, modrinth): (Vec<&String>, Vec<&String>) =
+            projects.iter().partition(|p| p.starts_with(FROM_HANGAR));
         let mut found = HashMap::new();
 
         if !modrinth.is_empty()
             && let Ok(list) = self.get(&format!("/projects?ids={}", encode(&json!(modrinth).to_string())))
         {
             for p in list.as_array().into_iter().flatten() {
-                if let (Some(id), Some(icon)) = (string(p, "id"), string(p, "icon_url").filter(|u| u.starts_with(CDN))) {
+                if let (Some(id), Some(icon)) = (string(p, "id"), string(p, "icon_url").filter(|u| u.starts_with(CDN)))
+                {
                     found.insert(id, icon);
                 }
             }
@@ -433,7 +458,10 @@ impl Modrinth {
         if let Some(rest) = id.strip_prefix(FROM_HANGAR) {
             let (slug, rest) = rest.split_once('@').ok_or_else(|| Error::new(Code::Stale, id))?;
             let (name, platform) = rest.rsplit_once('@').ok_or_else(|| Error::new(Code::Stale, id))?;
-            let found = self.fetch.json(&format!("{HANGAR}/projects/{}/versions/{}", encode(slug), encode(name)), None)?;
+            let found = self.fetch.json(
+                &format!("{HANGAR}/projects/{}/versions/{}", encode(slug), encode(name)),
+                None,
+            )?;
 
             return hangar_version(slug, platform, &found).ok_or_else(|| Error::new(Code::NoCompatibleVersion, id));
         }
@@ -494,7 +522,11 @@ fn hangar_version(slug: &str, platform: &str, v: &Value) -> Option<Version> {
     let info = download.get("fileInfo")?;
     // Files hosted elsewhere cannot be checked against a hash.
     let url = string(download, "downloadUrl")?;
-    let channel = v.get("channel").and_then(|c| string(c, "name")).unwrap_or_default().to_lowercase();
+    let channel = v
+        .get("channel")
+        .and_then(|c| string(c, "name"))
+        .unwrap_or_default()
+        .to_lowercase();
 
     Some(Version {
         id: format!("{FROM_HANGAR}{slug}@{name}@{platform}"),
@@ -731,7 +763,13 @@ pub(crate) mod tests {
         let parsed = hangar_version("X", "PAPER", &v).unwrap();
 
         assert_eq!(parsed.id, "hangar:X@1.0.2@PAPER");
-        assert_eq!((parsed.version_type.as_str(), parsed.file().unwrap().hashes.sha256.as_str()), ("release", "94e9"));
+        assert_eq!(
+            (
+                parsed.version_type.as_str(),
+                parsed.file().unwrap().hashes.sha256.as_str()
+            ),
+            ("release", "94e9")
+        );
 
         let elsewhere = json!({"name": "2", "downloads": {"PAPER": {"fileInfo": null, "externalUrl": "https://github.com/x", "downloadUrl": null}}});
         assert!(hangar_version("X", "PAPER", &elsewhere).is_none());
@@ -782,7 +820,10 @@ pub(crate) mod tests {
                 .unwrap()
                 .is_empty()
         );
-        assert_eq!(m.updates(&known("now", "2025-12-01"), &target(), false).unwrap().len(), 1);
+        assert_eq!(
+            m.updates(&known("now", "2025-12-01"), &target(), false).unwrap().len(),
+            1
+        );
     }
 
     #[test]

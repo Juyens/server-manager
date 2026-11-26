@@ -48,7 +48,10 @@ fn main() -> smm_core::Result<()> {
 
     if args[0] != "network" {
         let platform: Platform = serde_json::from_value(serde_json::json!(args[0])).expect("a platform");
-        println!("versions: {:?}", create::versions(&fetch, platform).map(|v| v.into_iter().take(5).collect::<Vec<_>>()));
+        println!(
+            "versions: {:?}",
+            create::versions(&fetch, platform).map(|v| v.into_iter().take(5).collect::<Vec<_>>())
+        );
         make(platform, folder, port)?;
         return Ok(());
     }

@@ -62,7 +62,11 @@ impl Jar {
         };
 
         jar.id = about.id;
-        jar.name = if about.name.is_empty() { jar.id.clone() } else { about.name };
+        jar.name = if about.name.is_empty() {
+            jar.id.clone()
+        } else {
+            about.name
+        };
         jar.version = about.version;
         jar.provides = about.provides;
 
@@ -116,7 +120,10 @@ fn forge<R: Read + Seek>(zip: &mut ZipArchive<R>, depth: u8) -> Option<About> {
     if version.contains("${") {
         version = entry(zip, "META-INF/MANIFEST.MF")
             .and_then(|b| String::from_utf8(b).ok())
-            .and_then(|m| m.lines().find_map(|l| Some(l.strip_prefix("Implementation-Version:")?.trim().to_owned())))
+            .and_then(|m| {
+                m.lines()
+                    .find_map(|l| Some(l.strip_prefix("Implementation-Version:")?.trim().to_owned()))
+            })
             .unwrap_or_default();
     }
 
@@ -128,7 +135,12 @@ fn forge<R: Read + Seek>(zip: &mut ZipArchive<R>, depth: u8) -> Option<About> {
         needs: Vec::new(),
     };
 
-    for (owner, list) in doc.get("dependencies").and_then(toml::Value::as_table).into_iter().flatten() {
+    for (owner, list) in doc
+        .get("dependencies")
+        .and_then(toml::Value::as_table)
+        .into_iter()
+        .flatten()
+    {
         if !about.provides.contains(owner) {
             continue;
         }
@@ -139,7 +151,10 @@ fn forge<R: Read + Seek>(zip: &mut ZipArchive<R>, depth: u8) -> Option<About> {
             // A mod for the client only is not needed on the server, and the other way round.
             let side = get(dep, "side").unwrap_or_default();
 
-            if required && side != "CLIENT" && let Some(id) = get(dep, "modId") {
+            if required
+                && side != "CLIENT"
+                && let Some(id) = get(dep, "modId")
+            {
                 about.needs.push(id);
             }
         }
@@ -159,7 +174,9 @@ fn forge<R: Read + Seek>(zip: &mut ZipArchive<R>, depth: u8) -> Option<About> {
 
         for path in paths {
             let Some(bytes) = entry(zip, &path) else { continue };
-            let Ok(mut inner) = ZipArchive::new(Cursor::new(bytes)) else { continue };
+            let Ok(mut inner) = ZipArchive::new(Cursor::new(bytes)) else {
+                continue;
+            };
 
             if let Some(nested) = forge(&mut inner, depth + 1) {
                 about.provides.extend(nested.provides);
@@ -192,7 +209,13 @@ fn bukkit<R: Read + Seek>(zip: &mut ZipArchive<R>) -> Option<About> {
             }
         }
     } else {
-        needs.extend(doc["depend"].as_vec().into_iter().flatten().filter_map(|d| d.as_str().map(str::to_owned)));
+        needs.extend(
+            doc["depend"]
+                .as_vec()
+                .into_iter()
+                .flatten()
+                .filter_map(|d| d.as_str().map(str::to_owned)),
+        );
     }
 
     needs.dedup();
@@ -413,13 +436,22 @@ side="CLIENT"
 "#;
         zip_file(
             &path,
-            &[("META-INF/neoforge.mods.toml", toml), ("META-INF/MANIFEST.MF", b"Implementation-Version: 6.0.4
-")],
+            &[
+                ("META-INF/neoforge.mods.toml", toml),
+                (
+                    "META-INF/MANIFEST.MF",
+                    b"Implementation-Version: 6.0.4
+",
+                ),
+            ],
         );
 
         let jar = Jar::read(&path, Platform::NeoForge).unwrap();
 
-        assert_eq!((jar.id.as_str(), jar.name.as_str(), jar.version.as_str()), ("create", "Create", "6.0.4"));
+        assert_eq!(
+            (jar.id.as_str(), jar.name.as_str(), jar.version.as_str()),
+            ("create", "Create", "6.0.4")
+        );
         assert_eq!(jar.needs, ["flywheel"]);
     }
 
@@ -427,17 +459,25 @@ side="CLIENT"
     fn plugins_depend_on_each_other_by_name() {
         let dir = tempfile::tempdir().unwrap();
         let bukkit = dir.path().join("a.jar");
-        zip_file(&bukkit, &[("plugin.yml", b"name: EssentialsChat
+        zip_file(
+            &bukkit,
+            &[(
+                "plugin.yml",
+                b"name: EssentialsChat
 version: 2.21.0
 main: x.Y
 depend: [Essentials]
 softdepend:
   - Vault
-")]);
+",
+            )],
+        );
         let paper = dir.path().join("b.jar");
         zip_file(
             &paper,
-            &[("paper-plugin.yml", b"name: Thing
+            &[(
+                "paper-plugin.yml",
+                b"name: Thing
 version: 1.0
 dependencies:
   server:
@@ -445,7 +485,8 @@ dependencies:
       load: BEFORE
     Vault:
       required: false
-")],
+",
+            )],
         );
         let velocity = dir.path().join("c.jar");
         zip_file(
@@ -457,9 +498,18 @@ dependencies:
         let b = Jar::read(&paper, Platform::Paper).unwrap();
         let c = Jar::read(&velocity, Platform::Velocity).unwrap();
 
-        assert_eq!((a.id.as_str(), a.version.as_str(), a.needs.as_slice()), ("EssentialsChat", "2.21.0", ["Essentials".to_owned()].as_slice()));
-        assert_eq!((b.version.as_str(), b.needs.as_slice()), ("1.0", ["LuckPerms".to_owned()].as_slice()));
-        assert_eq!((c.id.as_str(), c.needs.as_slice()), ("maintenance", ["protocolize".to_owned()].as_slice()));
+        assert_eq!(
+            (a.id.as_str(), a.version.as_str(), a.needs.as_slice()),
+            ("EssentialsChat", "2.21.0", ["Essentials".to_owned()].as_slice())
+        );
+        assert_eq!(
+            (b.version.as_str(), b.needs.as_slice()),
+            ("1.0", ["LuckPerms".to_owned()].as_slice())
+        );
+        assert_eq!(
+            (c.id.as_str(), c.needs.as_slice()),
+            ("maintenance", ["protocolize".to_owned()].as_slice())
+        );
     }
 
     #[test]

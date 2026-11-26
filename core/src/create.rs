@@ -81,7 +81,12 @@ pub fn versions(fetch: &dyn Fetch, platform: Platform) -> Result<Vec<String>> {
             let found = fetch.json(FORGE_PROMOTIONS, None)?;
             let mut list: Vec<String> = Vec::new();
 
-            for key in found.get("promos").and_then(Value::as_object).into_iter().flat_map(|p| p.keys()) {
+            for key in found
+                .get("promos")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flat_map(|p| p.keys())
+            {
                 let mc = key.rsplit_once('-').map_or(key.as_str(), |(mc, _)| mc).to_owned();
 
                 if !list.contains(&mc) {
@@ -123,7 +128,13 @@ pub fn versions(fetch: &dyn Fetch, platform: Platform) -> Result<Vec<String>> {
 }
 
 /// Download and install the server, then start it once so it writes its files.
-pub fn create(fetch: &dyn Fetch, plan: &Blueprint, java: &Path, step: &dyn Fn(&str), cancel: &AtomicBool) -> Result<ServerInfo> {
+pub fn create(
+    fetch: &dyn Fetch,
+    plan: &Blueprint,
+    java: &Path,
+    step: &dyn Fn(&str),
+    cancel: &AtomicBool,
+) -> Result<ServerInfo> {
     let folder = &plan.folder;
 
     if fs::read_dir(folder).is_ok_and(|mut d| d.next().is_some()) {
@@ -145,7 +156,10 @@ pub fn create(fetch: &dyn Fetch, plan: &Blueprint, java: &Path, step: &dyn Fn(&s
     }
 
     if plan.eula {
-        util::write_fresh(&folder.join("eula.txt"), b"# Agreed in Server Mod Manager. https://aka.ms/MinecraftEULA\neula=true\n")?;
+        util::write_fresh(
+            &folder.join("eula.txt"),
+            b"# Agreed in Server Mod Manager. https://aka.ms/MinecraftEULA\neula=true\n",
+        )?;
     }
 
     if !plan.platform.proxy() {
@@ -203,7 +217,10 @@ pub fn first_start(folder: &Path, info: &ServerInfo, java: &Path, cancel: &Atomi
             return Err(if cancel.load(Ordering::Relaxed) {
                 Error::new(Code::Cancelled, "")
             } else {
-                Error::new(Code::FirstStart, folder.join("logs").join("latest.log").display().to_string())
+                Error::new(
+                    Code::FirstStart,
+                    folder.join("logs").join("latest.log").display().to_string(),
+                )
             });
         }
 
@@ -228,7 +245,9 @@ fn fill(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<()> {
         plan.minecraft.clone()
     };
     let builds = fetch.json(&format!("{FILL}/{project}/versions/{version}/builds"), None)?;
-    let builds = builds.as_array().ok_or_else(|| Error::new(Code::NoCompatibleVersion, &version))?;
+    let builds = builds
+        .as_array()
+        .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &version))?;
     let stable = |b: &&Value| matches!(b.get("channel").and_then(Value::as_str), Some("STABLE" | "RECOMMENDED"));
     let build = builds
         .iter()
@@ -261,7 +280,12 @@ fn velocity_version(fetch: &dyn Fetch) -> Result<String> {
         .collect();
     lines.sort_by_key(|l| l.as_array().map(|a| a.len()).unwrap_or_default());
 
-    for list in project.get("versions").and_then(Value::as_object).into_iter().flat_map(|g| g.values()) {
+    for list in project
+        .get("versions")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flat_map(|g| g.values())
+    {
         for v in list.as_array().into_iter().flatten().filter_map(Value::as_str) {
             if v.contains("SNAPSHOT") {
                 continue;
@@ -287,23 +311,36 @@ fn purpur(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<()> {
     let latest = fetch.json(&format!("{PURPUR}/{}/latest", plan.minecraft), None)?;
     let build = latest
         .get("build")
-        .and_then(|b| b.as_str().map(str::to_owned).or_else(|| b.as_u64().map(|n| n.to_string())))
+        .and_then(|b| {
+            b.as_str()
+                .map(str::to_owned)
+                .or_else(|| b.as_u64().map(|n| n.to_string()))
+        })
         .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?;
     let url = format!("{PURPUR}/{}/{build}/download", plan.minecraft);
 
     // Purpur publishes only an MD5, which cannot vouch for a file.
-    save(fetch, &url, &folder.join(format!("purpur-{}-{build}.jar", plan.minecraft)), None)
+    save(
+        fetch,
+        &url,
+        &folder.join(format!("purpur-{}-{build}.jar", plan.minecraft)),
+        None,
+    )
 }
 
 fn fabric(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<()> {
     let stable = |list: Value, path: &[&str]| -> Option<String> {
         list.as_array()?.iter().find_map(|v| {
             let item = path.iter().try_fold(v, |v, k| v.get(*k))?;
-            (item.get("stable")?.as_bool()? || path.is_empty()).then(|| item.get("version")?.as_str().map(str::to_owned))?
+            (item.get("stable")?.as_bool()? || path.is_empty())
+                .then(|| item.get("version")?.as_str().map(str::to_owned))?
         })
     };
-    let loader = stable(fetch.json(&format!("{FABRIC}/loader/{}", plan.minecraft), None)?, &["loader"])
-        .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?;
+    let loader = stable(
+        fetch.json(&format!("{FABRIC}/loader/{}", plan.minecraft), None)?,
+        &["loader"],
+    )
+    .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?;
     let installer = stable(fetch.json(&format!("{FABRIC}/installer"), None)?, &[])
         .ok_or_else(|| Error::new(Code::NoCompatibleVersion, "fabric installer"))?;
     let url = format!("{FABRIC}/loader/{}/{loader}/{installer}/server/jar", plan.minecraft);
@@ -326,7 +363,10 @@ fn installer(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<PathB
             .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?;
         let full = format!("{}-{forge}", plan.minecraft);
 
-        (format!("{FORGE_MAVEN}/{full}/forge-{full}-installer.jar"), format!("forge-{full}-installer.jar"))
+        (
+            format!("{FORGE_MAVEN}/{full}/forge-{full}-installer.jar"),
+            format!("forge-{full}-installer.jar"),
+        )
     } else {
         let version = neoforge_versions(fetch)?
             .into_iter()
@@ -348,7 +388,11 @@ fn installer(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<PathB
 
 /// Run the installer, which fetches the game and the loader's libraries.
 fn install(java: &Path, folder: &Path, installer: &Path, platform: Platform, cancel: &AtomicBool) -> Result<()> {
-    let flag = if platform == Platform::Forge { "--installServer" } else { "--install-server" };
+    let flag = if platform == Platform::Forge {
+        "--installServer"
+    } else {
+        "--install-server"
+    };
     let mut command = Command::new(java);
     command
         .arg("-jar")
@@ -412,10 +456,18 @@ fn neoforge_minecraft(version: &str) -> String {
 
     match parts.as_slice() {
         [major, minor, ..] if major.parse::<u32>().is_ok_and(|m| m < 25) => {
-            if *minor == "0" { format!("1.{major}") } else { format!("1.{major}.{minor}") }
+            if *minor == "0" {
+                format!("1.{major}")
+            } else {
+                format!("1.{major}.{minor}")
+            }
         }
         [major, minor, patch, _, ..] => {
-            if *patch == "0" { format!("{major}.{minor}") } else { format!("{major}.{minor}.{patch}") }
+            if *patch == "0" {
+                format!("{major}.{minor}")
+            } else {
+                format!("{major}.{minor}.{patch}")
+            }
         }
         _ => version.to_owned(),
     }
@@ -444,7 +496,11 @@ fn save(fetch: &dyn Fetch, url: &str, path: &Path, sha256: Option<&str>) -> Resu
 fn safe(name: &str) -> Result<&str> {
     let ok = name.ends_with(".jar") && !name.contains(['/', '\\', ':']) && !name.starts_with('.');
 
-    if ok { Ok(name) } else { Err(Error::new(Code::BadDownload, name)) }
+    if ok {
+        Ok(name)
+    } else {
+        Err(Error::new(Code::BadDownload, name))
+    }
 }
 
 fn text(value: &Value, key: &str) -> Result<String> {
@@ -502,7 +558,10 @@ mod tests {
             }
         }
 
-        assert_eq!(versions(&Fill, Platform::Paper).unwrap(), ["26.3", "26.2", "1.21.11", "1.21.4"]);
+        assert_eq!(
+            versions(&Fill, Platform::Paper).unwrap(),
+            ["26.3", "26.2", "1.21.11", "1.21.4"]
+        );
     }
 
     #[test]

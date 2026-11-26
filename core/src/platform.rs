@@ -42,7 +42,10 @@ impl Platform {
 
     /// Plugins run on the server only; mods have a client side too.
     pub fn plugins(self) -> bool {
-        matches!(self, Platform::Paper | Platform::Purpur | Platform::Folia | Platform::Velocity)
+        matches!(
+            self,
+            Platform::Paper | Platform::Purpur | Platform::Folia | Platform::Velocity
+        )
     }
 
     pub fn proxy(self) -> bool {
@@ -224,7 +227,10 @@ fn installer_made(folder: &Path) -> Option<Detected> {
 
 /// libraries/net/minecraft/server/<minecraft>-<build date>
 fn game_library(folder: &Path) -> Option<String> {
-    let entry = fs::read_dir(folder.join("libraries/net/minecraft/server")).ok()?.flatten().next()?;
+    let entry = fs::read_dir(folder.join("libraries/net/minecraft/server"))
+        .ok()?
+        .flatten()
+        .next()?;
     let name = entry.file_name().to_string_lossy().into_owned();
 
     Some(name.split('-').next()?.to_owned())
@@ -246,11 +252,20 @@ mod tests {
     fn paper_purpur_and_velocity_are_told_apart() {
         let dir = tempfile::tempdir().unwrap();
         let d = dir.path();
-        zip_file(&d.join("a.jar"), &[("META-INF/versions.list", b"x\t26.2\t26.2/purpur-26.2.jar")]);
-        zip_file(&d.join("b.jar"), &[("META-INF/versions.list", b"x\t1.21.4\t1.21.4/paper-1.21.4.jar")]);
+        zip_file(
+            &d.join("a.jar"),
+            &[("META-INF/versions.list", b"x\t26.2\t26.2/purpur-26.2.jar")],
+        );
+        zip_file(
+            &d.join("b.jar"),
+            &[("META-INF/versions.list", b"x\t1.21.4\t1.21.4/paper-1.21.4.jar")],
+        );
         zip_file(
             &d.join("c.jar"),
-            &[("META-INF/MANIFEST.MF", b"Implementation-Version: 3.5.1\r\nMain-Class: com.velocitypowered.proxy.Velocity\r\n")],
+            &[(
+                "META-INF/MANIFEST.MF",
+                b"Implementation-Version: 3.5.1\r\nMain-Class: com.velocitypowered.proxy.Velocity\r\n",
+            )],
         );
 
         let a = single_jar(d, "a.jar").unwrap();
@@ -275,9 +290,15 @@ mod tests {
 
         let forge = detect(d, &[]).unwrap();
 
-        assert_eq!((forge.platform, forge.minecraft.as_str(), forge.loader.as_str()), (Platform::Forge, "26.2", "65.1.5"));
+        assert_eq!(
+            (forge.platform, forge.minecraft.as_str(), forge.loader.as_str()),
+            (Platform::Forge, "26.2", "65.1.5")
+        );
         assert_eq!(forge.pre, ["@user_jvm_args.txt"]);
-        assert_eq!(forge.args[0], format!("@libraries/net/minecraftforge/forge/26.2-65.1.5/{args}"));
+        assert_eq!(
+            forge.args[0],
+            format!("@libraries/net/minecraftforge/forge/26.2-65.1.5/{args}")
+        );
 
         let neo = tempfile::tempdir().unwrap();
         let n = neo.path();
@@ -287,6 +308,9 @@ mod tests {
 
         let neo = detect(n, &[]).unwrap();
 
-        assert_eq!((neo.platform, neo.minecraft.as_str(), neo.loader.as_str()), (Platform::NeoForge, "1.21.1", "21.1.77"));
+        assert_eq!(
+            (neo.platform, neo.minecraft.as_str(), neo.loader.as_str()),
+            (Platform::NeoForge, "1.21.1", "21.1.77")
+        );
     }
 }

@@ -79,10 +79,7 @@ impl Settings {
         let path = path
             .or(self.current.as_deref())
             .ok_or_else(|| Error::new(Code::NotAServer, ""))?;
-        let instance = self
-            .entry(path)
-            .and_then(|e| e.instance.clone())
-            .filter(|p| p.is_dir());
+        let instance = self.entry(path).and_then(|e| e.instance.clone()).filter(|p| p.is_dir());
 
         Ok(Roots::new(path.to_path_buf(), instance))
     }

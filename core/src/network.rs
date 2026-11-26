@@ -95,7 +95,11 @@ pub fn configure_proxy(proxy: &Path, online_mode: bool) -> Result<String> {
     // Velocity ships example servers; they only confuse a fresh network.
     if let Some(servers) = doc.get_mut("servers").and_then(Item::as_table_mut) {
         for example in ["lobby", "factions", "minigames"] {
-            if servers.get(example).and_then(Item::as_str).is_some_and(|a| matches!(a, "127.0.0.1:30066" | "127.0.0.1:30067" | "127.0.0.1:30068")) {
+            if servers
+                .get(example)
+                .and_then(Item::as_str)
+                .is_some_and(|a| matches!(a, "127.0.0.1:30066" | "127.0.0.1:30067" | "127.0.0.1:30068"))
+            {
                 servers.remove(example);
             }
         }
@@ -282,7 +286,8 @@ fn load(proxy: &Path) -> Result<DocumentMut> {
     let path = proxy.join(VELOCITY);
     let text = fs::read_to_string(&path).map_err(|_| Error::new(Code::NotStarted, VELOCITY))?;
 
-    text.parse().map_err(|e| Error::new(Code::BadConfig, format!("{VELOCITY}: {e}")))
+    text.parse()
+        .map_err(|e| Error::new(Code::BadConfig, format!("{VELOCITY}: {e}")))
 }
 
 fn save(proxy: &Path, doc: &DocumentMut) -> Result<()> {
@@ -293,7 +298,10 @@ fn save(proxy: &Path, doc: &DocumentMut) -> Result<()> {
 }
 
 fn secret_file(doc: &DocumentMut) -> String {
-    let name = doc.get("forwarding-secret-file").and_then(Item::as_str).unwrap_or(SECRET_FILE);
+    let name = doc
+        .get("forwarding-secret-file")
+        .and_then(Item::as_str)
+        .unwrap_or(SECRET_FILE);
 
     // The code stays inside the proxy's folder.
     if name.contains(['/', '\\', ':']) || name.starts_with('.') {
@@ -347,8 +355,10 @@ fn sync_order(doc: &mut DocumentMut) {
     // Velocity refuses to start while a host points at a server that is gone.
     if let Some(hosts) = doc.get_mut("forced-hosts").and_then(Item::as_table_mut) {
         hosts.retain(|_, v| {
-            v.as_array()
-                .is_some_and(|a| a.iter().all(|s| s.as_str().is_some_and(|s| names.iter().any(|n| n == s))))
+            v.as_array().is_some_and(|a| {
+                a.iter()
+                    .all(|s| s.as_str().is_some_and(|s| names.iter().any(|n| n == s)))
+            })
         });
     }
 }
@@ -357,17 +367,27 @@ fn check_name(name: &str) -> Result<()> {
     let ok = !name.is_empty()
         && name != "try"
         && name.len() <= 32
-        && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'));
 
-    if ok { Ok(()) } else { Err(Error::new(Code::BadConfig, name)) }
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::new(Code::BadConfig, name))
+    }
 }
 
 fn check_address(address: &str) -> Result<()> {
-    let ok = address
-        .rsplit_once(':')
-        .is_some_and(|(host, port)| !host.is_empty() && !host.contains(['"', ' ', '\n']) && port.parse::<u16>().is_ok());
+    let ok = address.rsplit_once(':').is_some_and(|(host, port)| {
+        !host.is_empty() && !host.contains(['"', ' ', '\n']) && port.parse::<u16>().is_ok()
+    });
 
-    if ok { Ok(()) } else { Err(Error::new(Code::BadConfig, address)) }
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::new(Code::BadConfig, address))
+    }
 }
 
 fn new_code() -> Result<String> {
@@ -452,9 +472,20 @@ try = [
         remove_server(dir.path(), "survival").unwrap();
         let net = read(dir.path()).unwrap();
 
-        assert_eq!(net.servers, [Member { name: "lobby".into(), address: "127.0.0.1:25566".into() }]);
+        assert_eq!(
+            net.servers,
+            [Member {
+                name: "lobby".into(),
+                address: "127.0.0.1:25566".into()
+            }]
+        );
         assert_eq!(net.order, ["lobby"]);
-        assert!(fs::read_to_string(dir.path().join(VELOCITY)).unwrap().contains("play.example.com"), "a host of a real server stays");
+        assert!(
+            fs::read_to_string(dir.path().join(VELOCITY))
+                .unwrap()
+                .contains("play.example.com"),
+            "a host of a real server stays"
+        );
         assert!(put_server(dir.path(), "try", "127.0.0.1:1").is_err());
         assert!(put_server(dir.path(), "x", "nope").is_err());
         assert!(put_server(dir.path(), "a\"b", "127.0.0.1:1").is_err());
@@ -470,7 +501,11 @@ try = [
             "_version: 31\nproxies:\n  bungee-cord:\n    online-mode: true\n  velocity:\n    enabled: false\n    online-mode: true\n    secret: ''\nscoreboards:\n  x: 1\n",
         )
         .unwrap();
-        fs::write(server.join("server.properties"), "online-mode=true\nserver-port=25566\n").unwrap();
+        fs::write(
+            server.join("server.properties"),
+            "online-mode=true\nserver-port=25566\n",
+        )
+        .unwrap();
         assert!(!linked(server, Platform::Paper));
 
         link(server, Platform::Paper, "ABC123", false, true).unwrap();
@@ -478,22 +513,38 @@ try = [
         assert!(linked(server, Platform::Paper));
         let paper = fs::read_to_string(server.join(PAPER_GLOBAL)).unwrap();
         assert!(paper.contains("  velocity:\n    enabled: true\n    online-mode: false\n    secret: 'ABC123'\n"));
-        assert!(paper.contains("  bungee-cord:\n    online-mode: true\n"), "other settings stay");
-        assert_eq!(crate::process::property(server, "online-mode").as_deref(), Some("false"));
-        assert_eq!(crate::process::property(server, "server-ip").as_deref(), Some("127.0.0.1"));
+        assert!(
+            paper.contains("  bungee-cord:\n    online-mode: true\n"),
+            "other settings stay"
+        );
+        assert_eq!(
+            crate::process::property(server, "online-mode").as_deref(),
+            Some("false")
+        );
+        assert_eq!(
+            crate::process::property(server, "server-ip").as_deref(),
+            Some("127.0.0.1")
+        );
         assert_eq!(port(server), Some(25566));
 
         unlink(server, Platform::Paper, true).unwrap();
 
         assert!(!linked(server, Platform::Paper));
         assert_eq!(crate::process::property(server, "online-mode").as_deref(), Some("true"));
-        assert_eq!(crate::process::property(server, "server-ip"), None, "empty, so it listens everywhere");
+        assert_eq!(
+            crate::process::property(server, "server-ip"),
+            None,
+            "empty, so it listens everywhere"
+        );
     }
 
     #[test]
     fn a_server_that_never_started_cannot_join_yet() {
         let dir = tempfile::tempdir().unwrap();
 
-        assert_eq!(link(dir.path(), Platform::Paper, "x", true, true).unwrap_err().code, Code::NotStarted);
+        assert_eq!(
+            link(dir.path(), Platform::Paper, "x", true, true).unwrap_err().code,
+            Code::NotStarted
+        );
     }
 }

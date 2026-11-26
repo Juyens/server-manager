@@ -88,7 +88,12 @@ fn prepare(server: &Path, info: &ServerInfo, copy: &Path) -> Result<()> {
         }
     }
 
-    for name in FILES.iter().copied().chain([info.launcher.as_str()]).filter(|n| !n.is_empty()) {
+    for name in FILES
+        .iter()
+        .copied()
+        .chain([info.launcher.as_str()])
+        .filter(|n| !n.is_empty())
+    {
         let from = server.join(name);
 
         if from.is_file() {

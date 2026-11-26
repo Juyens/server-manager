@@ -155,7 +155,12 @@ impl Server {
             if s.phase == Phase::Stopping {
                 s.phase = Phase::Stopped;
             } else if s.phase == Phase::Starting
-                || (code != 0 && !log.iter().rev().take(40).any(|l| l.contains("All dimensions are saved")))
+                || (code != 0
+                    && !log
+                        .iter()
+                        .rev()
+                        .take(40)
+                        .any(|l| l.contains("All dimensions are saved")))
             {
                 s.phase = Phase::Crashed;
                 s.cause = Some(diagnose::cause(&log));

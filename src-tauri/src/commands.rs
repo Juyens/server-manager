@@ -99,9 +99,18 @@ pub struct MemberView {
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum Join {
-    New { platform: Platform, minecraft: String, port: u16, eula: bool },
-    Existing { path: PathBuf },
-    Remote { address: String },
+    New {
+        platform: Platform,
+        minecraft: String,
+        port: u16,
+        eula: bool,
+    },
+    Existing {
+        path: PathBuf,
+    },
+    Remote {
+        address: String,
+    },
 }
 
 #[derive(Deserialize)]
@@ -286,7 +295,10 @@ pub fn icons(app: State<App>) -> Result<HashMap<String, String>> {
         .filter_map(|m| {
             let (root, placed) = m.any()?;
             let bytes = jar::icon(&jar_path(&roots, root, placed).ok()?)?;
-            Some((m.id.clone(), format!("data:image/png;base64,{}", STANDARD.encode(bytes))))
+            Some((
+                m.id.clone(),
+                format!("data:image/png;base64,{}", STANDARD.encode(bytes)),
+            ))
         })
         .collect())
 }
@@ -655,7 +667,11 @@ pub fn network_port(app: State<App>, proxy: PathBuf, name: String, port: u16) ->
             network::put_server(&proxy, &name, &format!("127.0.0.1:{port}"))?;
         }
         None => {
-            let host = member.address.rsplit_once(':').map_or("127.0.0.1", |(h, _)| h).to_owned();
+            let host = member
+                .address
+                .rsplit_once(':')
+                .map_or("127.0.0.1", |(h, _)| h)
+                .to_owned();
             network::put_server(&proxy, &name, &format!("{host}:{port}"))?;
         }
     }
@@ -817,7 +833,10 @@ fn library(app: &App) -> Vec<Item> {
         let Ok(net) = network::read(&proxy) else { continue };
 
         for member in net.servers {
-            if let Some(item) = items.iter_mut().find(|i| local_port(&member.address).is_some_and(|p| Some(p) == i.port)) {
+            if let Some(item) = items
+                .iter_mut()
+                .find(|i| local_port(&member.address).is_some_and(|p| Some(p) == i.port))
+            {
                 item.proxy = Some(proxy.clone());
             }
         }
@@ -866,7 +885,11 @@ fn bind_port(proxy: &Path) -> Option<u16> {
 }
 
 fn simple(name: &str) -> bool {
-    !name.is_empty() && name.len() <= 32 && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    !name.is_empty()
+        && name.len() <= 32
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
 fn identify(app: &App, pack: &Pack) -> Result<Known> {

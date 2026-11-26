@@ -18,6 +18,15 @@
 </script>
 
 {#snippet row(i: Item, inside = false)}
+  {#if !i.info}
+    <div class="item gone" class:inside>
+      <span class="grow">
+        <span class="name">{i.name}</span>
+        <span class="soft" title={i.path}>{describe(i.info)}</span>
+      </span>
+      <button class="quiet" onclick={() => store.forget(i.path)}>Quitar de la lista</button>
+    </div>
+  {:else}
   <button class="item" class:inside class:on={i.path === store.path} onclick={() => store.open(i.path, i.info?.platform === "velocity" ? "network" : "mods")}>
     <Phase phase={i.phase} />
     <span class="grow">
@@ -26,6 +35,7 @@
     </span>
     {#if i.port}<span class="soft num">:{i.port}</span>{/if}
   </button>
+  {/if}
 {/snippet}
 
 {#snippet actions()}
@@ -72,6 +82,8 @@
   .item:hover { background: var(--hover); }
   .item.on { background: var(--selected); }
   .item.inside { padding-left: 30px; }
+  .gone { display: flex; align-items: center; border-radius: 6px; }
+  .gone .name { color: var(--soft); }
   .item .grow { display: grid; }
   .empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; }
   .empty .row { margin-top: 14px; justify-content: center; }
