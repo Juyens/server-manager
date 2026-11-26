@@ -35,6 +35,20 @@
     await store.network((p) => api.networkOrder(p, [name, ...net.network.order.filter((n) => n !== name)]));
   }
 
+  async function remove(name: string, path: string | null) {
+    const fabric = store.library.find((i) => i.path === path)?.info?.platform === "fabric";
+
+    if (await store.network((p) => api.networkRemove(p, name))) {
+      store.say(
+        !path
+          ? `${name} salió de la network.`
+          : fabric
+            ? `${name} salió de la network. Para entrar directo, quítale FabricProxy-Lite.`
+            : `${name} salió de la network y acepta jugadores directo otra vez.`,
+      );
+    }
+  }
+
   async function renew() {
     renewing = false;
     if (await store.network((p) => api.networkNewCode(p))) store.say("Código nuevo. Los servidores de esta PC ya lo tienen.");
@@ -103,7 +117,7 @@
             <Star size={16} aria-hidden="true" />
           </button>
           <input class="port" type="number" min="1" max="65535" aria-label="Puerto de {m.name}" value={Number(m.address.split(":").at(-1))} disabled={phase !== "stopped" && phase !== "crashed"} onchange={(e) => move(m.name, e)} />
-          <button class="icon quiet" aria-label="Sacar {m.name} de la network" title="Sacar de la network" onclick={() => store.network((p) => api.networkRemove(p, m.name))}>
+          <button class="icon quiet" aria-label="Sacar {m.name} de la network" title="Sacar de la network" onclick={() => remove(m.name, m.path)}>
             <Trash2 size={16} aria-hidden="true" />
           </button>
         </div>

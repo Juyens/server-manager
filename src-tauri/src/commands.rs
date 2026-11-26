@@ -614,9 +614,24 @@ pub fn network_add(handle: AppHandle, app: State<App>, proxy: PathBuf, name: Str
     network_view(app, proxy)
 }
 
-/// Take a server out of the network. Its folder and the app's list keep it.
+/// Take a server out of the network. Its folder and the app's list keep it,
+/// and one on this PC lets players in directly again.
 #[tauri::command(async)]
 pub fn network_remove(app: State<App>, proxy: PathBuf, name: String) -> Result<NetworkView> {
+    let local = members(&app, &proxy)?
+        .into_iter()
+        .find(|m| m.name == name)
+        .and_then(|m| m.path);
+
+    if let Some(path) = &local {
+        if app.server(path).live() {
+            return Err(Error::new(Code::ServerRunning, ""));
+        }
+
+        let info = ServerInfo::read(path)?;
+        network::unlink(path, info.platform, network::read(&proxy)?.online_mode)?;
+    }
+
     network::remove_server(&proxy, &name)?;
 
     network_view(app, proxy)

@@ -219,6 +219,29 @@ pub fn link(server: &Path, platform: Platform, code: &str, proxy_online: bool, l
     Ok(())
 }
 
+/// Let players in directly again after the server leaves a network.
+pub fn unlink(server: &Path, platform: Platform, online_mode: bool) -> Result<()> {
+    match platform {
+        Platform::Paper | Platform::Purpur | Platform::Folia => {
+            let path = server.join(PAPER_GLOBAL);
+            let text = fs::read_to_string(&path).at(&path)?;
+            let off = FieldValue {
+                section: "proxies.velocity".into(),
+                key: "enabled".into(),
+                value: Scalar::Bool(false),
+            };
+            util::write_fresh(&path, config::apply("paper-global.yml", &text, &[off])?.as_bytes())?;
+        }
+        // FabricProxy-Lite keeps asking for the proxy until the mod is taken out,
+        // which is the user's call in the mod list.
+        Platform::Fabric => {}
+        _ => return Ok(()),
+    }
+
+    set_property(server, "online-mode", if online_mode { "true" } else { "false" })?;
+    set_property(server, "server-ip", "")
+}
+
 pub fn set_property(server: &Path, key: &str, value: &str) -> Result<()> {
     let path = server.join("server.properties");
     let text = fs::read_to_string(&path).unwrap_or_default();
@@ -451,6 +474,12 @@ try = [
         assert_eq!(crate::process::property(server, "online-mode").as_deref(), Some("false"));
         assert_eq!(crate::process::property(server, "server-ip").as_deref(), Some("127.0.0.1"));
         assert_eq!(port(server), Some(25566));
+
+        unlink(server, Platform::Paper, true).unwrap();
+
+        assert!(!linked(server, Platform::Paper));
+        assert_eq!(crate::process::property(server, "online-mode").as_deref(), Some("true"));
+        assert_eq!(crate::process::property(server, "server-ip"), None, "empty, so it listens everywhere");
     }
 
     #[test]
