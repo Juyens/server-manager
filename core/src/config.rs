@@ -167,7 +167,7 @@ fn render(value: &Scalar, quote: Quote) -> Result<String> {
     }
 }
 
-fn parse(file: &str, text: &str) -> Vec<Field> {
+pub(crate) fn parse(file: &str, text: &str) -> Vec<Field> {
     let ext = file.rsplit('.').next().unwrap_or_default().to_lowercase();
 
     match ext.as_str() {

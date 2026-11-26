@@ -69,6 +69,7 @@ fn main() {
             commands::network_add,
             commands::network_remove,
             commands::network_port,
+            commands::set_port,
             commands::network_bind,
             commands::network_order,
             commands::network_new_code,

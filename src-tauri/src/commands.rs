@@ -46,6 +46,8 @@ pub struct Item {
     phase: Phase,
     /// The proxy this server is behind, when the app knows both.
     proxy: Option<PathBuf>,
+    /// Whether it lets a proxy in, this one or one elsewhere.
+    linked: bool,
 }
 
 #[derive(Serialize)]
@@ -646,6 +648,28 @@ pub fn network_port(app: State<App>, proxy: PathBuf, name: String, port: u16) ->
     network_view(app, proxy)
 }
 
+/// Move a server to another port, and the network it is in with it.
+#[tauri::command(async)]
+pub fn set_port(app: State<App>, path: PathBuf, port: u16) -> Result<()> {
+    if app.server(&path).live() {
+        return Err(Error::new(Code::ServerRunning, ""));
+    }
+
+    let old = network::port(&path);
+    let proxy = library(&app).into_iter().find(|i| i.path == path).and_then(|i| i.proxy);
+    network::set_property(&path, "server-port", &port.to_string())?;
+
+    if let Some(proxy) = proxy {
+        for member in network::read(&proxy)?.servers {
+            if local_port(&member.address).is_some_and(|p| Some(p) == old) {
+                network::put_server(&proxy, &member.name, &format!("127.0.0.1:{port}"))?;
+            }
+        }
+    }
+
+    Ok(())
+}
+
 /// Where players connect to the proxy.
 #[tauri::command(async)]
 pub fn network_bind(app: State<App>, proxy: PathBuf, port: u16) -> Result<NetworkView> {
@@ -735,14 +759,19 @@ fn library(app: &App) -> Vec<Item> {
     let mut items: Vec<Item> = settings
         .servers
         .iter()
-        .map(|e| Item {
-            name: jar::file_name(&e.path),
-            info: ServerInfo::read(&e.path).ok(),
-            // A proxy's port is where players connect.
-            port: network::port(&e.path).or_else(|| bind_port(&e.path)),
-            phase: app.server(&e.path).status().phase,
-            proxy: None,
-            path: e.path.clone(),
+        .map(|e| {
+            let info = ServerInfo::read(&e.path).ok();
+
+            Item {
+                name: jar::file_name(&e.path),
+                linked: info.as_ref().is_some_and(|i| network::linked(&e.path, i.platform)),
+                info,
+                // A proxy's port is where players connect.
+                port: network::port(&e.path).or_else(|| bind_port(&e.path)),
+                phase: app.server(&e.path).status().phase,
+                proxy: None,
+                path: e.path.clone(),
+            }
         })
         .collect();
 

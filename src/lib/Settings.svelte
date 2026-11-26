@@ -15,6 +15,17 @@
     e.currentTarget.value = store.instance ?? "";
   }
 
+  async function port(e: Event & { currentTarget: HTMLInputElement }) {
+    const next = Number(e.currentTarget.value);
+    const path = store.path;
+    if (!path || !(next > 0 && next < 65536)) return;
+
+    if (await store.run(() => api.setPort(path, next))) {
+      await store.refreshLibrary();
+      store.say(store.item?.proxy ? `Puerto ${next}, también en la network.` : `Puerto ${next}.`);
+    }
+  }
+
   async function java(e: Event & { currentTarget: HTMLSelectElement }) {
     const box = e.currentTarget;
     const next = box.value === OTHER ? await api.pickJava() : null;
@@ -30,6 +41,12 @@
       <span><span class="label">Carpeta</span><span class="soft mono selectable">{store.path}</span></span>
       <button disabled={store.live} onclick={() => (store.dialog = "forget")}>Quitar de la lista</button>
     </div>
+    {#if store.pack && !store.proxy}
+      <div class="field">
+        <label for="port">Puerto</label>
+        <input id="port" type="number" min="1" max="65535" value={store.item?.port ?? 25565} disabled={store.live} onchange={port} />
+      </div>
+    {/if}
     {#if store.pack && !store.plugins}
       <div class="field">
         <label for="instance">Instancia de Modrinth App</label>

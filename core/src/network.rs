@@ -160,6 +160,20 @@ pub fn set_order(proxy: &Path, order: &[String]) -> Result<()> {
 }
 
 /// Make a server accept players only through the proxy that has this code.
+/// Whether the server already lets a proxy in.
+pub fn linked(server: &Path, platform: Platform) -> bool {
+    match platform {
+        Platform::Paper | Platform::Purpur | Platform::Folia => fs::read_to_string(server.join(PAPER_GLOBAL))
+            .is_ok_and(|text| {
+                config::parse(PAPER_GLOBAL, &text)
+                    .iter()
+                    .any(|f| f.section == "proxies.velocity" && f.key == "enabled" && f.value == Scalar::Bool(true))
+            }),
+        Platform::Fabric => server.join(FABRIC_PROXY).is_file(),
+        _ => false,
+    }
+}
+
 pub fn link(server: &Path, platform: Platform, code: &str, proxy_online: bool, local: bool) -> Result<()> {
     match platform {
         Platform::Paper | Platform::Purpur | Platform::Folia => {
@@ -426,9 +440,11 @@ try = [
         )
         .unwrap();
         fs::write(server.join("server.properties"), "online-mode=true\nserver-port=25566\n").unwrap();
+        assert!(!linked(server, Platform::Paper));
 
         link(server, Platform::Paper, "ABC123", false, true).unwrap();
 
+        assert!(linked(server, Platform::Paper));
         let paper = fs::read_to_string(server.join(PAPER_GLOBAL)).unwrap();
         assert!(paper.contains("  velocity:\n    enabled: true\n    online-mode: false\n    secret: 'ABC123'\n"));
         assert!(paper.contains("  bungee-cord:\n    online-mode: true\n"), "other settings stay");

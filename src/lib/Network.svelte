@@ -46,6 +46,7 @@
     try {
       await api.joinWithCode(code, premium);
       code = "";
+      await store.refreshLibrary();
       store.say(`Listo. En la network, agrégalo con la IP de esta PC y el puerto ${store.item?.port ?? 25565}.`);
     } catch (err) {
       store.say(failure(err));
@@ -117,7 +118,11 @@
       <button onclick={() => store.open(home, "network")}>Abrir la network</button>
     {:else}
       <form onsubmit={join}>
-        <p class="lead soft">Para unir este servidor a una network de otra PC, pega el código que muestra esa network.</p>
+        <p class="lead soft">
+          {store.item?.linked
+            ? "Este servidor ya acepta una network de otra PC. Si esa network cambió su código, pega el nuevo."
+            : "Para unir este servidor a una network de otra PC, pega el código que muestra esa network."}
+        </p>
         <div class="field">
           <label for="code">Código</label>
           <input id="code" class="mono" bind:value={code} spellcheck="false" autocomplete="off" />
@@ -129,7 +134,7 @@
         {#if store.pack?.info.platform === "fabric"}
           <p class="soft">En Fabric hace falta el mod FabricProxy-Lite. <button type="button" class="link" onclick={() => store.findOnModrinth("FabricProxy-Lite")}>Agregarlo</button></p>
         {/if}
-        <button class="primary" disabled={code.trim().length < 8 || store.live}>Unir</button>
+        <button class="primary" disabled={code.trim().length < 8 || store.live}>{store.item?.linked ? "Cambiar código" : "Unir"}</button>
       </form>
     {/if}
   {/if}

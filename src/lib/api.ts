@@ -123,6 +123,8 @@ export interface Item {
   phase: Phase;
   /** The proxy it is behind, when the app knows both. */
   proxy: string | null;
+  /** Whether it lets a proxy in, this one or one elsewhere. */
+  linked: boolean;
 }
 
 export type Phase = "stopped" | "starting" | "running" | "stopping" | "crashed";
@@ -214,6 +216,7 @@ export const api = {
   networkAdd: (proxy: string, name: string, how: Join) => invoke<NetworkView>("network_add", { proxy, name, how }),
   networkRemove: (proxy: string, name: string) => invoke<NetworkView>("network_remove", { proxy, name }),
   networkPort: (proxy: string, name: string, port: number) => invoke<NetworkView>("network_port", { proxy, name, port }),
+  setPort: (path: string, port: number) => invoke<void>("set_port", { path, port }),
   networkBind: (proxy: string, port: number) => invoke<NetworkView>("network_bind", { proxy, port }),
   networkOrder: (proxy: string, order: string[]) => invoke<NetworkView>("network_order", { proxy, order }),
   networkNewCode: (proxy: string) => invoke<NetworkView>("network_new_code", { proxy }),
