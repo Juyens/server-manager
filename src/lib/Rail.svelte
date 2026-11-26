@@ -1,7 +1,6 @@
 <script lang="ts">
   import { LayoutList, Network, Play, Puzzle, Settings2, Square, Terminal } from "@lucide/svelte";
 
-  import Logo from "./Logo.svelte";
   import { store, type View } from "./state.svelte";
 
   // Forge and NeoForge need a proxy mod of their own, which the app does not set up.
@@ -23,7 +22,6 @@
 </script>
 
 <nav aria-label="Secciones">
-  <span class="mark accent" title="All Shall Align"><Logo /></span>
   {#each items as [view, Icon, label] (view)}
     <button aria-current={store.view === view ? "page" : undefined} onclick={() => (store.view = view)}>
       <Icon size={20} strokeWidth={1.75} aria-hidden="true" />{label}
@@ -51,5 +49,4 @@
   button[aria-current] { background: var(--selected) !important; color: var(--text) !important; }
   button:disabled { cursor: progress; background: var(--bad-bg); }
   .power { margin-top: auto; }
-  .mark { display: flex; justify-content: center; padding: 2px 0 10px; }
 </style>
