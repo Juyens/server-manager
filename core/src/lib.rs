@@ -1,6 +1,7 @@
 //! Everything the app does to a server and its instance, with no window attached.
 
 pub mod config;
+pub mod create;
 pub mod diagnose;
 pub mod error;
 pub mod export;

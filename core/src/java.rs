@@ -21,6 +21,11 @@ const EXE: &str = if cfg!(windows) { "java.exe" } else { "java" };
 
 /// The Java this server needs, from the game jar when it is there.
 pub fn required(folder: &Path, info: &ServerInfo) -> u32 {
+    // Velocity 3.4 and newer need Java 21.
+    if info.platform.proxy() {
+        return 21;
+    }
+
     let v = &info.minecraft;
     let game = folder.join("versions").join(v).join(format!("server-{v}.jar"));
 
@@ -31,7 +36,8 @@ pub fn required(folder: &Path, info: &ServerInfo) -> u32 {
         .unwrap_or_else(|| assumed(v))
 }
 
-fn assumed(minecraft: &str) -> u32 {
+/// The Java a game version needs, when there is no game jar to ask.
+pub fn assumed(minecraft: &str) -> u32 {
     let parts: Vec<u32> = minecraft.split('.').map_while(|p| p.parse().ok()).collect();
 
     match parts.as_slice() {

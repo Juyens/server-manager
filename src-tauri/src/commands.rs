@@ -1,33 +1,51 @@
 //! What the window can ask for. Everything that reads disk, network or waits
 //! runs off the main thread.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use smm_core::config::{self, ConfigRef, Document};
+use smm_core::create::{self, Blueprint};
 use smm_core::diagnose::Cause;
 use smm_core::error::{Code, Error, Result};
-use smm_core::modrinth::{Hit, Known};
+use smm_core::modrinth::{Hit, Known, Target};
+use smm_core::network::{self, Member, Network};
 use smm_core::pack::{Pack, Root, ServerInfo, jar_path};
 use smm_core::plan::{Change, Planner};
-use smm_core::settings::{self, Settings};
+use smm_core::platform::Platform;
+use smm_core::settings::{self, Entry, Settings};
+use smm_core::sources::Sources;
 use smm_core::trial::{self, Outcome};
-use smm_core::{export as packing, jar, process, transaction};
+use smm_core::{export as packing, jar, java, process, transaction};
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
 
-use crate::server::Status;
+use crate::server::{Phase, Status};
 use crate::state::App;
 
 #[derive(Serialize)]
 pub struct Start {
     settings: Settings,
     instances: Vec<PathBuf>,
+    library: Vec<Item>,
+}
+
+/// One server in the list on the left.
+#[derive(Serialize)]
+pub struct Item {
+    path: PathBuf,
+    name: String,
+    /// Missing when the folder is gone or holds no server any more.
+    info: Option<ServerInfo>,
+    port: Option<u16>,
+    phase: Phase,
+    /// The proxy this server is behind, when the app knows both.
+    proxy: Option<PathBuf>,
 }
 
 #[derive(Serialize)]
@@ -42,7 +60,7 @@ pub struct Online {
     updates: BTreeMap<String, Update>,
     /// Mods both sides must have, according to their authors.
     both: Vec<String>,
-    /// Modrinth project of each mod, to tell what is already installed.
+    /// Project of each mod, to tell what is already installed.
     projects: BTreeMap<String, String>,
 }
 
@@ -59,29 +77,114 @@ pub struct Log {
     lines: Vec<String>,
 }
 
+#[derive(Serialize)]
+pub struct NetworkView {
+    network: Network,
+    members: Vec<MemberView>,
+}
+
+#[derive(Serialize)]
+pub struct MemberView {
+    name: String,
+    address: String,
+    /// The folder, when the server is on this machine and in the app.
+    path: Option<PathBuf>,
+    phase: Phase,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Join {
+    New { platform: Platform, minecraft: String, port: u16, eula: bool },
+    Existing { path: PathBuf },
+    Remote { address: String },
+}
+
+#[derive(Deserialize)]
+pub struct NewNetwork {
+    parent: PathBuf,
+    name: String,
+    minecraft: String,
+    port: u16,
+    servers: Vec<String>,
+    online_mode: bool,
+    eula: bool,
+}
+
+#[derive(Clone, Serialize)]
+struct Step<'a> {
+    name: &'a str,
+    step: &'a str,
+}
+
 #[tauri::command(async)]
 pub fn settings(app: State<App>) -> Start {
     Start {
         settings: app.settings(),
         instances: settings::instances(),
+        library: library(&app),
     }
 }
 
 #[tauri::command(async)]
-pub fn save_settings(app: State<App>, settings: Settings) -> Result<()> {
-    if app.busy() {
+pub fn library_list(app: State<App>) -> Vec<Item> {
+    library(&app)
+}
+
+/// Memory, Java and betas; the folders change through their own commands.
+#[tauri::command(async)]
+pub fn save_settings(app: State<App>, memory_mb: u32, java: Option<PathBuf>, beta: bool) -> Result<Settings> {
+    app.edit(|s| {
+        s.memory_mb = memory_mb.clamp(512, 65536);
+        s.java = java;
+        s.beta = beta;
+    })
+}
+
+#[tauri::command(async)]
+pub fn set_instance(app: State<App>, instance: Option<PathBuf>) -> Result<Settings> {
+    let current = app.current()?;
+
+    if let Some(path) = instance.as_ref().filter(|p| !p.join("mods").is_dir()) {
+        return Err(Error::new(Code::NotAnInstance, path.display().to_string()));
+    }
+
+    app.edit(|s| {
+        if let Some(entry) = s.servers.iter_mut().find(|e| e.path == current) {
+            entry.instance = instance;
+        }
+    })
+}
+
+/// Open another server in the window.
+#[tauri::command(async)]
+pub fn select(app: State<App>, path: PathBuf) -> Result<Settings> {
+    app.edit(|s| s.current = Some(path))
+}
+
+/// Add a folder that already holds a server.
+#[tauri::command(async)]
+pub fn add_folder(app: State<App>, path: PathBuf, instance: Option<PathBuf>) -> Result<Settings> {
+    ServerInfo::read(&path)?;
+    register(&app, &path, instance)?;
+
+    app.edit(|s| s.current = Some(path))
+}
+
+/// Take a server out of the list. Its folder stays as it is.
+#[tauri::command(async)]
+pub fn forget(app: State<App>, path: PathBuf) -> Result<Settings> {
+    if app.server(&path).live() {
         return Err(Error::new(Code::ServerRunning, ""));
     }
 
-    if let Some(server) = &settings.server {
-        ServerInfo::read(server)?;
-    }
+    app.edit(|s| {
+        s.servers.retain(|e| e.path != path);
 
-    if let Some(instance) = settings.instance.as_ref().filter(|p| !p.join("mods").is_dir()) {
-        return Err(Error::new(Code::NotAnInstance, instance.display().to_string()));
-    }
-
-    app.set_settings(settings)
+        if s.current.as_ref() == Some(&path) {
+            s.current = s.servers.first().map(|e| e.path.clone());
+        }
+    })
 }
 
 #[tauri::command(async)]
@@ -107,13 +210,18 @@ pub fn load(app: State<App>) -> Result<Pack> {
 
 #[tauri::command(async)]
 pub fn online(app: State<App>) -> Result<Online> {
-    let pack = Pack::load(&app.roots()?)?;
+    let roots = app.roots()?;
+    let pack = Pack::load(&roots)?;
     let known = identify(&app, &pack)?;
-    let found = app
-        .modrinth
-        .updates(&known.by_hash, &pack.info.minecraft, app.settings().beta)?;
-    let projects = known.projects(&pack.mods);
-    let both = app.modrinth.needed_on_both(&projects.keys().collect::<Vec<_>>())?;
+    let target = Target::of(&pack.info);
+    let beta = app.settings().beta;
+    let found = app.modrinth.updates(&known.by_hash, &target, beta)?;
+    let mut projects = known.projects(&pack.mods);
+    let both = if roots.instance.is_some() {
+        app.modrinth.needed_on_both(&projects.keys().collect::<Vec<_>>())?
+    } else {
+        Default::default()
+    };
     let mut online = Online {
         updates: BTreeMap::new(),
         both: projects
@@ -121,25 +229,40 @@ pub fn online(app: State<App>) -> Result<Online> {
             .filter(|(project, _)| both.contains(*project))
             .map(|(_, id)| id.clone())
             .collect(),
-        projects,
+        projects: BTreeMap::new(),
     };
+    let sources = Sources::load(&roots.server);
 
     for m in &pack.mods {
         let Some((_, placed)) = m.any() else { continue };
 
         if let Some(v) = found.get(&placed.sha512) {
-            online.updates.insert(
-                m.id.clone(),
-                Update {
-                    version: v.id.clone(),
-                    number: v.version_number.clone(),
-                    beta: v.version_type != "release",
-                },
-            );
+            online.updates.insert(m.id.clone(), update(v));
+        }
+
+        // Hangar cannot recognize a jar, so its newest version is asked by name.
+        if let Some(record) = m.server.as_ref().and_then(|p| sources.0.get(&p.file)) {
+            projects.insert(record.project.clone(), m.id.clone());
+
+            if let Ok(v) = app.modrinth.pick(&record.project, &target, beta)
+                && v.version_number != record.version
+            {
+                online.updates.insert(m.id.clone(), update(&v));
+            }
         }
     }
 
+    online.projects = projects;
+
     Ok(online)
+}
+
+fn update(v: &smm_core::modrinth::Version) -> Update {
+    Update {
+        version: v.id.clone(),
+        number: v.version_number.clone(),
+        beta: v.version_type != "release",
+    }
 }
 
 #[tauri::command(async)]
@@ -153,10 +276,7 @@ pub fn icons(app: State<App>) -> Result<HashMap<String, String>> {
         .filter_map(|m| {
             let (root, placed) = m.any()?;
             let bytes = jar::icon(&jar_path(&roots, root, placed).ok()?)?;
-            Some((
-                m.id.clone(),
-                format!("data:image/png;base64,{}", STANDARD.encode(bytes)),
-            ))
+            Some((m.id.clone(), format!("data:image/png;base64,{}", STANDARD.encode(bytes))))
         })
         .collect())
 }
@@ -170,13 +290,13 @@ pub fn open_config(app: State<App>, at: ConfigRef) -> Result<Document> {
 pub fn search(app: State<App>, text: String) -> Result<Vec<Hit>> {
     let info = ServerInfo::read(&app.roots()?.server)?;
 
-    app.modrinth.search(&text, &info.minecraft)
+    app.modrinth.search(&text, &Target::of(&info))
 }
 
 #[tauri::command(async)]
 pub fn apply(handle: AppHandle, app: State<App>, changes: Vec<Change>) -> Result<Applied> {
-    let _turn = app.turn()?;
     let roots = app.roots()?;
+    let _turn = app.turn(&roots.server)?;
     let pack = Pack::load(&roots)?;
     let step = |name: &str| {
         let _ = handle.emit("apply-step", name);
@@ -197,7 +317,9 @@ pub fn apply(handle: AppHandle, app: State<App>, changes: Vec<Change>) -> Result
     }
     .plan(&changes)?;
 
-    let tried = ops.iter().any(|o| o.root() == Root::Server);
+    let tried = ops
+        .iter()
+        .any(|o| o.root() == Root::Server && !o.rel().starts_with(".smm"));
 
     if tried {
         step("trial");
@@ -213,11 +335,10 @@ pub fn apply(handle: AppHandle, app: State<App>, changes: Vec<Change>) -> Result
     }
 
     step("copy");
-    // Only the last change can be undone, so its backup replaces the previous.
-    drop(app.take_undo());
+    drop(app.take_undo(&roots.server));
     let backup = fresh(&app.work.join("undo"))?;
-    app.set_undo(transaction::apply(&roots, &ops, &backup)?);
-    app.server.forget_crash(&handle);
+    app.set_undo(&roots.server, transaction::apply(&roots, &ops, &backup)?);
+    app.server(&roots.server).forget_crash(&handle);
 
     Ok(Applied::Done { tried })
 }
@@ -229,9 +350,10 @@ pub fn cancel(app: State<App>) {
 
 #[tauri::command(async)]
 pub fn undo(app: State<App>) -> Result<()> {
-    let _turn = app.turn()?;
+    let folder = app.current()?;
+    let _turn = app.turn(&folder)?;
 
-    match app.take_undo() {
+    match app.take_undo(&folder) {
         Some(undo) => undo.revert(),
         None => Err(Error::new(Code::Stale, "")),
     }
@@ -259,51 +381,317 @@ pub fn export(handle: AppHandle, app: State<App>) -> Result<Option<usize>> {
 }
 
 #[tauri::command(async)]
-pub fn start_server(handle: AppHandle, app: State<App>) -> Result<()> {
-    let roots = app.roots()?;
+pub fn start_server(handle: AppHandle, app: State<App>, path: PathBuf) -> Result<()> {
+    start(&handle, &app, &path)
+}
 
-    if app.busy() || process::world_in_use(&roots.server) {
+fn start(handle: &AppHandle, app: &App, path: &Path) -> Result<()> {
+    let server = app.server(path);
+
+    if server.live() || process::world_in_use(path) {
         return Err(Error::new(Code::ServerRunning, ""));
     }
 
-    let info = ServerInfo::read(&roots.server)?;
+    let roots = app.settings().roots(Some(path))?;
+    let info = ServerInfo::read(path)?;
     let launch = app.launch(&roots, &info)?;
 
-    app.server.start(&handle, &launch)
+    server.start(handle, &launch)
 }
 
-/// The user agreed to the EULA in the window.
+/// Start a proxy and every server of its network that lives on this machine.
 #[tauri::command(async)]
-pub fn accept_eula(handle: AppHandle, app: State<App>) -> Result<()> {
-    process::accept_eula(&app.roots()?.server)?;
-    app.server.forget_crash(&handle);
+pub fn start_network(handle: AppHandle, app: State<App>, proxy: PathBuf) -> Result<()> {
+    for member in members(&app, &proxy)? {
+        if let Some(path) = member.path
+            && !app.server(&path).live()
+        {
+            start(&handle, &app, &path)?;
+        }
+    }
+
+    if !app.server(&proxy).live() {
+        start(&handle, &app, &proxy)?;
+    }
 
     Ok(())
 }
 
 #[tauri::command(async)]
-pub fn stop_server(handle: AppHandle, app: State<App>) -> Result<()> {
-    app.server.stop(&handle)
-}
+pub fn stop_network(handle: AppHandle, app: State<App>, proxy: PathBuf) -> Result<()> {
+    app.server(&proxy).stop(&handle)?;
 
-#[tauri::command(async)]
-pub fn send_command(app: State<App>, command: String) -> Result<()> {
-    app.server.send(&command)
-}
-
-#[tauri::command(async)]
-pub fn server_log(app: State<App>) -> Log {
-    Log {
-        status: app.server.status(),
-        lines: app.server.log(),
+    for member in members(&app, &proxy)? {
+        if let Some(path) = member.path {
+            app.server(&path).stop(&handle)?;
+        }
     }
+
+    Ok(())
+}
+
+/// The user agreed to the EULA in the window.
+#[tauri::command(async)]
+pub fn accept_eula(handle: AppHandle, app: State<App>, path: PathBuf) -> Result<()> {
+    process::accept_eula(&path)?;
+    app.server(&path).forget_crash(&handle);
+
+    Ok(())
+}
+
+#[tauri::command(async)]
+pub fn stop_server(handle: AppHandle, app: State<App>, path: PathBuf) -> Result<()> {
+    app.server(&path).stop(&handle)
+}
+
+#[tauri::command(async)]
+pub fn send_command(app: State<App>, path: PathBuf, command: String) -> Result<()> {
+    app.server(&path).send(&command)
+}
+
+#[tauri::command(async)]
+pub fn server_log(app: State<App>, path: PathBuf) -> Log {
+    let server = app.server(&path);
+
+    Log {
+        status: server.status(),
+        lines: server.log(),
+    }
+}
+
+/// Game versions there are servers of a kind for.
+#[tauri::command(async)]
+pub fn versions(app: State<App>, platform: Platform) -> Result<Vec<String>> {
+    create::versions(app.modrinth.fetch(), platform)
+}
+
+/// The first port from this one that no known server uses.
+#[tauri::command(async)]
+pub fn free_port(app: State<App>, from: u16) -> u16 {
+    let used = used_ports(&app);
+
+    (from..u16::MAX).find(|p| !used.contains(p)).unwrap_or(from)
+}
+
+#[tauri::command(async)]
+pub fn create_server(handle: AppHandle, app: State<App>, plan: Blueprint) -> Result<Settings> {
+    let _turn = app.work_turn()?;
+    make(&handle, &app, &plan)?;
+
+    app.edit(|s| s.current = Some(plan.folder.clone()))
+}
+
+#[tauri::command(async)]
+pub fn create_network(handle: AppHandle, app: State<App>, plan: NewNetwork) -> Result<Settings> {
+    let _turn = app.work_turn()?;
+    let folder = plan.parent.join(&plan.name);
+    let proxy = folder.join("proxy");
+
+    if plan.servers.is_empty() || plan.servers.iter().any(|n| !simple(n)) || !simple(&plan.name) {
+        return Err(Error::new(Code::BadConfig, plan.servers.join(", ")));
+    }
+
+    make(
+        &handle,
+        &app,
+        &Blueprint {
+            platform: Platform::Velocity,
+            minecraft: String::new(),
+            folder: proxy.clone(),
+            port: plan.port,
+            online_mode: plan.online_mode,
+            eula: plan.eula,
+        },
+    )?;
+    let code = network::read(&proxy)?.code;
+
+    for (i, name) in plan.servers.iter().enumerate() {
+        let path = folder.join(name);
+        let port = free_port(app.clone(), plan.port + 1 + u16::try_from(i).unwrap_or_default());
+        make(
+            &handle,
+            &app,
+            &Blueprint {
+                platform: Platform::Paper,
+                minecraft: plan.minecraft.clone(),
+                folder: path.clone(),
+                port,
+                online_mode: false,
+                eula: plan.eula,
+            },
+        )?;
+        network::link(&path, Platform::Paper, &code, plan.online_mode, true)?;
+        network::put_server(&proxy, name, &format!("127.0.0.1:{port}"))?;
+    }
+
+    app.edit(|s| s.current = Some(proxy))
+}
+
+fn make(handle: &AppHandle, app: &App, plan: &Blueprint) -> Result<()> {
+    let needs = if plan.platform.proxy() {
+        21
+    } else {
+        java::assumed(&plan.minecraft)
+    };
+    let java = app.java(needs)?;
+    let name = jar::file_name(&plan.folder);
+    let step = |step: &str| {
+        let _ = handle.emit("create-step", Step { name: &name, step });
+    };
+
+    match create::create(app.modrinth.fetch(), plan, &java, &step, &app.cancel) {
+        Ok(_) => register(app, &plan.folder, None),
+        Err(e) => {
+            // What a failed creation left is of no use; the folder was empty.
+            if e.code != Code::FolderNotEmpty {
+                let _ = fs::remove_dir_all(&plan.folder);
+            }
+            Err(e)
+        }
+    }
+}
+
+#[tauri::command(async)]
+pub fn network_view(app: State<App>, proxy: PathBuf) -> Result<NetworkView> {
+    Ok(NetworkView {
+        network: network::read(&proxy)?,
+        members: members(&app, &proxy)?,
+    })
+}
+
+/// Put a server behind the proxy: a new one, one in a folder, or one elsewhere.
+#[tauri::command(async)]
+pub fn network_add(handle: AppHandle, app: State<App>, proxy: PathBuf, name: String, how: Join) -> Result<NetworkView> {
+    let net = network::read(&proxy)?;
+    let parent = proxy.parent().unwrap_or(&proxy).to_path_buf();
+
+    let address = match how {
+        Join::Remote { address } => address,
+        Join::Existing { path } => {
+            let info = ServerInfo::read(&path)?;
+            let port = network::port(&path).unwrap_or(25565);
+            network::link(&path, info.platform, &net.code, net.online_mode, true)?;
+            register(&app, &path, None)?;
+            format!("127.0.0.1:{port}")
+        }
+        Join::New {
+            platform,
+            minecraft,
+            port,
+            eula,
+        } => {
+            let _turn = app.work_turn()?;
+            let path = parent.join(&name);
+            make(
+                &handle,
+                &app,
+                &Blueprint {
+                    platform,
+                    minecraft,
+                    folder: path.clone(),
+                    port,
+                    online_mode: false,
+                    eula,
+                },
+            )?;
+            network::link(&path, platform, &net.code, net.online_mode, true)?;
+            format!("127.0.0.1:{port}")
+        }
+    };
+
+    network::put_server(&proxy, &name, &address)?;
+
+    network_view(app, proxy)
+}
+
+/// Take a server out of the network. Its folder and the app's list keep it.
+#[tauri::command(async)]
+pub fn network_remove(app: State<App>, proxy: PathBuf, name: String) -> Result<NetworkView> {
+    network::remove_server(&proxy, &name)?;
+
+    network_view(app, proxy)
+}
+
+/// Move a server to another port, on its own settings and the proxy's.
+#[tauri::command(async)]
+pub fn network_port(app: State<App>, proxy: PathBuf, name: String, port: u16) -> Result<NetworkView> {
+    let member = members(&app, &proxy)?
+        .into_iter()
+        .find(|m| m.name == name)
+        .ok_or_else(|| Error::new(Code::Stale, &name))?;
+
+    match member.path {
+        Some(path) => {
+            if app.server(&path).live() {
+                return Err(Error::new(Code::ServerRunning, ""));
+            }
+
+            network::set_property(&path, "server-port", &port.to_string())?;
+            network::put_server(&proxy, &name, &format!("127.0.0.1:{port}"))?;
+        }
+        None => {
+            let host = member.address.rsplit_once(':').map_or("127.0.0.1", |(h, _)| h).to_owned();
+            network::put_server(&proxy, &name, &format!("{host}:{port}"))?;
+        }
+    }
+
+    network_view(app, proxy)
+}
+
+/// Where players connect to the proxy.
+#[tauri::command(async)]
+pub fn network_bind(app: State<App>, proxy: PathBuf, port: u16) -> Result<NetworkView> {
+    network::set_bind(&proxy.join(network::VELOCITY), &format!("0.0.0.0:{port}"))?;
+
+    network_view(app, proxy)
+}
+
+#[tauri::command(async)]
+pub fn network_order(app: State<App>, proxy: PathBuf, order: Vec<String>) -> Result<NetworkView> {
+    network::set_order(&proxy, &order)?;
+
+    network_view(app, proxy)
+}
+
+/// A new code, given to every server of the network on this machine.
+#[tauri::command(async)]
+pub fn network_new_code(app: State<App>, proxy: PathBuf) -> Result<NetworkView> {
+    let code = network::new_secret(&proxy)?;
+    let online = network::read(&proxy)?.online_mode;
+
+    for member in members(&app, &proxy)? {
+        if let Some(path) = member.path {
+            let info = ServerInfo::read(&path)?;
+            network::link(&path, info.platform, &code, online, true)?;
+        }
+    }
+
+    network_view(app, proxy)
+}
+
+/// Make the open server accept a proxy elsewhere, by the code it shows.
+#[tauri::command(async)]
+pub fn join_with_code(app: State<App>, code: String, online_mode: bool) -> Result<()> {
+    let path = app.current()?;
+    let code = code.trim();
+
+    if code.len() < 8 || code.contains(char::is_whitespace) {
+        return Err(Error::new(Code::BadConfig, code));
+    }
+
+    let info = ServerInfo::read(&path)?;
+
+    network::link(&path, info.platform, code, online_mode, false)
 }
 
 /// Stop whatever is going on, wait for it, and leave.
 #[tauri::command(async)]
 pub fn quit(handle: AppHandle, app: State<App>) -> Result<()> {
     app.cancel.store(true, Ordering::Relaxed);
-    app.server.stop(&handle)?;
+
+    for path in app.running() {
+        app.server(&path).stop(&handle)?;
+    }
 
     while app.busy() {
         std::thread::sleep(std::time::Duration::from_millis(100));
@@ -312,6 +700,112 @@ pub fn quit(handle: AppHandle, app: State<App>) -> Result<()> {
     handle.exit(0);
 
     Ok(())
+}
+
+fn register(app: &App, path: &Path, instance: Option<PathBuf>) -> Result<()> {
+    app.edit(|s| {
+        match s.servers.iter_mut().find(|e| e.path == path) {
+            Some(entry) => {
+                if instance.is_some() {
+                    entry.instance = instance;
+                }
+            }
+            None => s.servers.push(Entry {
+                path: path.to_path_buf(),
+                instance,
+            }),
+        }
+
+        s.current.get_or_insert(path.to_path_buf());
+    })?;
+
+    Ok(())
+}
+
+fn library(app: &App) -> Vec<Item> {
+    let settings = app.settings();
+    let mut items: Vec<Item> = settings
+        .servers
+        .iter()
+        .map(|e| Item {
+            name: jar::file_name(&e.path),
+            info: ServerInfo::read(&e.path).ok(),
+            port: network::port(&e.path),
+            phase: app.server(&e.path).status().phase,
+            proxy: None,
+            path: e.path.clone(),
+        })
+        .collect();
+
+    // A server belongs to a proxy that points at its port on this machine.
+    let proxies: Vec<PathBuf> = items
+        .iter()
+        .filter(|i| i.info.as_ref().is_some_and(|i| i.platform.proxy()))
+        .map(|i| i.path.clone())
+        .collect();
+
+    for proxy in proxies {
+        let Ok(net) = network::read(&proxy) else { continue };
+
+        for member in net.servers {
+            if let Some(item) = items.iter_mut().find(|i| local_port(&member.address).is_some_and(|p| Some(p) == i.port)) {
+                item.proxy = Some(proxy.clone());
+            }
+        }
+    }
+
+    items
+}
+
+fn members(app: &App, proxy: &Path) -> Result<Vec<MemberView>> {
+    let net = network::read(proxy)?;
+    let items = library(app);
+
+    Ok(net
+        .servers
+        .into_iter()
+        .map(|Member { name, address }| {
+            let path = items
+                .iter()
+                .find(|i| local_port(&address).is_some_and(|p| Some(p) == i.port))
+                .map(|i| i.path.clone());
+            let phase = path.as_ref().map_or(Phase::Stopped, |p| app.server(p).status().phase);
+
+            MemberView {
+                name,
+                address,
+                path,
+                phase,
+            }
+        })
+        .collect())
+}
+
+/// The port of an address on this machine, or nothing for one elsewhere.
+fn local_port(address: &str) -> Option<u16> {
+    let (host, port) = address.rsplit_once(':')?;
+
+    matches!(host, "127.0.0.1" | "localhost" | "0.0.0.0").then(|| port.parse().ok())?
+}
+
+fn used_ports(app: &App) -> BTreeSet<u16> {
+    let mut used: BTreeSet<u16> = BTreeSet::new();
+
+    for item in library(app) {
+        used.extend(item.port);
+
+        if item.info.as_ref().is_some_and(|i| i.platform.proxy())
+            && let Ok(net) = network::read(&item.path)
+        {
+            used.extend(net.bind.rsplit_once(':').and_then(|(_, p)| p.parse::<u16>().ok()));
+        }
+    }
+
+    used
+}
+
+fn simple(name: &str) -> bool {
+    !name.is_empty() && name.len() <= 32 && name.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
 }
 
 fn identify(app: &App, pack: &Pack) -> Result<Known> {
@@ -335,7 +829,7 @@ fn identify(app: &App, pack: &Pack) -> Result<Known> {
 }
 
 /// An empty folder of our own to work in.
-fn fresh(path: &std::path::Path) -> Result<PathBuf> {
+fn fresh(path: &Path) -> Result<PathBuf> {
     match fs::remove_dir_all(path) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(Error::io(path, &e)),
         _ => {}
@@ -358,5 +852,18 @@ mod tests {
         assert_eq!(fs::read_dir(fresh(&dir).unwrap()).unwrap().count(), 0);
 
         fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn only_addresses_on_this_machine_have_a_local_port() {
+        assert_eq!(local_port("127.0.0.1:25566"), Some(25566));
+        assert_eq!(local_port("localhost:25567"), Some(25567));
+        assert_eq!(local_port("192.168.1.4:25566"), None);
+        assert_eq!(local_port("nope"), None);
+    }
+
+    #[test]
+    fn hangar_ids_are_told_apart() {
+        assert!("hangar:Vault".starts_with(smm_core::modrinth::FROM_HANGAR));
     }
 }

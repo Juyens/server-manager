@@ -207,6 +207,11 @@ impl Modrinth {
         Self::with(Box::new(Http::default()), cache)
     }
 
+    /// The same connection, for other services the app talks to.
+    pub fn fetch(&self) -> &dyn Fetch {
+        self.fetch.as_ref()
+    }
+
     pub fn with(fetch: Box<dyn Fetch>, cache: PathBuf) -> Self {
         Self { fetch, cache }
     }

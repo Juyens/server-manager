@@ -1,4 +1,5 @@
 use std::collections::{BTreeSet, VecDeque};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -32,15 +33,35 @@ pub struct Status {
     pub cause: Option<Cause>,
 }
 
-/// The real server, when this app is the one running it.
+#[derive(Clone, Serialize)]
+struct Line<'a> {
+    server: &'a PathBuf,
+    line: &'a str,
+}
+
+#[derive(Clone, Serialize)]
+struct Changed<'a> {
+    server: &'a PathBuf,
+    status: &'a Status,
+}
+
+/// One real server, when this app is the one running it.
 #[derive(Default)]
 pub struct Server {
+    folder: PathBuf,
     running: Mutex<Option<Running>>,
     status: Mutex<Status>,
     log: Mutex<VecDeque<String>>,
 }
 
 impl Server {
+    pub fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            ..Self::default()
+        }
+    }
+
     pub fn live(&self) -> bool {
         lock(&self.running).is_some()
     }
@@ -124,10 +145,7 @@ impl Server {
         }
 
         let ended = lock(&self.running).take();
-
-        if let Some(server) = ended {
-            server.finish(Duration::ZERO);
-        }
+        let code = ended.map_or(0, |server| server.finish(Duration::ZERO));
 
         let log = self.log();
 
@@ -137,11 +155,7 @@ impl Server {
             if s.phase == Phase::Stopping {
                 s.phase = Phase::Stopped;
             } else if s.phase == Phase::Starting
-                || !log
-                    .iter()
-                    .rev()
-                    .take(40)
-                    .any(|l| l.contains("All dimensions are saved"))
+                || (code != 0 && !log.iter().rev().take(40).any(|l| l.contains("All dimensions are saved")))
             {
                 s.phase = Phase::Crashed;
                 s.cause = Some(diagnose::cause(&log));
@@ -163,7 +177,13 @@ impl Server {
             log.push_back(line.to_owned());
         }
 
-        let _ = app.emit("server-line", line);
+        let _ = app.emit(
+            "server-line",
+            Line {
+                server: &self.folder,
+                line,
+            },
+        );
 
         if line.contains(READY) {
             self.set(app, |s| {
@@ -185,7 +205,13 @@ impl Server {
     fn set(&self, app: &AppHandle, change: impl FnOnce(&mut Status)) {
         let mut status = lock(&self.status);
         change(&mut status);
-        let _ = app.emit("server-status", &*status);
+        let _ = app.emit(
+            "server-status",
+            Changed {
+                server: &self.folder,
+                status: &status,
+            },
+        );
     }
 }
 

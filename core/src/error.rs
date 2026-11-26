@@ -33,6 +33,10 @@ pub enum Code {
     /// Its settings appear only after it has started once.
     NotStarted,
     Unsupported,
+    FolderNotEmpty,
+    /// A first start that never got ready.
+    FirstStart,
+    Install,
 }
 
 impl Error {
