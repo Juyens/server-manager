@@ -266,19 +266,13 @@ impl Modrinth {
 
     /// Search Modrinth, and Hangar too for plugins. Modrinth answers first.
     pub fn search(&self, text: &str, target: &Target) -> Result<Vec<Hit>> {
-        let mut hits = self.search_modrinth(text, target)?;
+        let modrinth = self.search_modrinth(text, target)?;
+        let hangar = match target.hangar {
+            Some(platform) => self.search_hangar(text, target, platform).unwrap_or_default(),
+            None => Vec::new(),
+        };
 
-        if let Some(platform) = target.hangar
-            && let Ok(more) = self.search_hangar(text, target, platform)
-        {
-            for hit in more {
-                if !hits.iter().any(|h| h.title.eq_ignore_ascii_case(&hit.title)) {
-                    hits.push(hit);
-                }
-            }
-        }
-
-        Ok(hits)
+        Ok(interleave(modrinth, hangar))
     }
 
     fn search_modrinth(&self, text: &str, target: &Target) -> Result<Vec<Hit>> {
@@ -503,6 +497,27 @@ fn decode<T: for<'a> Deserialize<'a>>(value: Value) -> Result<T> {
     serde_json::from_value(value).map_err(|e| Error::new(Code::Modrinth, e.to_string()))
 }
 
+/// Both lists by rank, one from each in turn, so the best of each shows first.
+/// A project published on both appears once.
+fn interleave(a: Vec<Hit>, b: Vec<Hit>) -> Vec<Hit> {
+    let mut out: Vec<Hit> = Vec::with_capacity(a.len() + b.len());
+    let (mut a, mut b) = (a.into_iter(), b.into_iter());
+
+    loop {
+        let pair = [a.next(), b.next()];
+
+        if pair.iter().all(Option::is_none) {
+            return out;
+        }
+
+        for hit in pair.into_iter().flatten() {
+            if !out.iter().any(|h| h.title.eq_ignore_ascii_case(&hit.title)) {
+                out.push(hit);
+            }
+        }
+    }
+}
+
 /// The project in a Modrinth link, if the text is one.
 fn slug_of(text: &str) -> Option<String> {
     let rest = text.trim().split_once("modrinth.com/")?.1;
@@ -655,6 +670,23 @@ pub(crate) mod tests {
     fn known(id: &str, date: &str) -> HashMap<String, Version> {
         let v = decode(version(id, "p", "1", date, b"x", &[])).unwrap();
         HashMap::from([("h".to_owned(), v)])
+    }
+
+    #[test]
+    fn results_take_turns_and_appear_once() {
+        let hit = |project: &str, title: &str| Hit {
+            project: project.into(),
+            title: title.into(),
+            icon: None,
+            side: Side::Server,
+        };
+        let merged = interleave(
+            vec![hit("a", "LuckPerms"), hit("b", "Chunky"), hit("c", "Vault")],
+            vec![hit("hangar:x", "luckperms"), hit("hangar:y", "Essentials")],
+        );
+        let titles: Vec<&str> = merged.iter().map(|h| h.title.as_str()).collect();
+
+        assert_eq!(titles, ["LuckPerms", "Chunky", "Essentials", "Vault"]);
     }
 
     #[test]

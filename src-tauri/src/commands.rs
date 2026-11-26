@@ -730,7 +730,8 @@ fn library(app: &App) -> Vec<Item> {
         .map(|e| Item {
             name: jar::file_name(&e.path),
             info: ServerInfo::read(&e.path).ok(),
-            port: network::port(&e.path),
+            // A proxy's port is where players connect.
+            port: network::port(&e.path).or_else(|| bind_port(&e.path)),
             phase: app.server(&e.path).status().phase,
             proxy: None,
             path: e.path.clone(),
@@ -789,19 +790,11 @@ fn local_port(address: &str) -> Option<u16> {
 }
 
 fn used_ports(app: &App) -> BTreeSet<u16> {
-    let mut used: BTreeSet<u16> = BTreeSet::new();
+    library(app).into_iter().filter_map(|i| i.port).collect()
+}
 
-    for item in library(app) {
-        used.extend(item.port);
-
-        if item.info.as_ref().is_some_and(|i| i.platform.proxy())
-            && let Ok(net) = network::read(&item.path)
-        {
-            used.extend(net.bind.rsplit_once(':').and_then(|(_, p)| p.parse::<u16>().ok()));
-        }
-    }
-
-    used
+fn bind_port(proxy: &Path) -> Option<u16> {
+    network::read(proxy).ok()?.bind.rsplit_once(':')?.1.parse().ok()
 }
 
 fn simple(name: &str) -> bool {

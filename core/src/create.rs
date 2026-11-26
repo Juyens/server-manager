@@ -45,6 +45,9 @@ pub struct Blueprint {
 }
 
 /// Game versions a platform has servers for, newest first.
+/// The first version whose server jar lists what it holds in `META-INF/versions.list`.
+const OLDEST_PAPERCLIP: &str = "1.18";
+
 pub fn versions(fetch: &dyn Fetch, platform: Platform) -> Result<Vec<String>> {
     let mut list: Vec<String> = match platform {
         Platform::Paper | Platform::Folia => {
@@ -62,9 +65,7 @@ pub fn versions(fetch: &dyn Fetch, platform: Platform) -> Result<Vec<String>> {
         }
         Platform::Purpur => {
             let found = fetch.json(PURPUR, None)?;
-            let mut list: Vec<String> = strings(found.get("versions"));
-            list.reverse();
-            list
+            strings(found.get("versions"))
         }
         Platform::Fabric => {
             let found = fetch.json(&format!("{FABRIC}/game"), None)?;
@@ -88,7 +89,6 @@ pub fn versions(fetch: &dyn Fetch, platform: Platform) -> Result<Vec<String>> {
                 }
             }
 
-            list.sort_by(|a, b| compare(b, a));
             list
         }
         Platform::NeoForge => {
@@ -102,7 +102,6 @@ pub fn versions(fetch: &dyn Fetch, platform: Platform) -> Result<Vec<String>> {
                 }
             }
 
-            list.sort_by(|a, b| compare(b, a));
             list
         }
         Platform::Velocity => return Ok(Vec::new()),
@@ -110,6 +109,14 @@ pub fn versions(fetch: &dyn Fetch, platform: Platform) -> Result<Vec<String>> {
 
     // Release candidates and snapshots are not for a server people play on.
     list.retain(|v| v.bytes().all(|b| b.is_ascii_digit() || b == b'.'));
+
+    // Older Paper jars are not the Paperclip this app knows how to read.
+    if platform.plugins() {
+        list.retain(|v| compare(v, OLDEST_PAPERCLIP).is_ge());
+    }
+
+    // Newest first, which is what people want most of the time.
+    list.sort_by(|a, b| compare(b, a));
     list.dedup();
 
     Ok(list)
@@ -475,6 +482,27 @@ mod tests {
         list.sort_by(|a, b| compare(b, a));
 
         assert_eq!(list, ["26.2", "1.21.10", "1.21.4", "1.9"]);
+    }
+
+    #[test]
+    fn paper_versions_come_newest_first_and_readable() {
+        struct Fill;
+        impl Fetch for Fill {
+            fn json(&self, _: &str, _: Option<&Value>) -> Result<Value> {
+                // As serde_json hands it over: groups in name order.
+                Ok(serde_json::json!({ "versions": {
+                    "1.12": ["1.12.2"],
+                    "1.21": ["1.21.11", "1.21.11-rc3", "1.21.4"],
+                    "26.2": ["26.2", "26.2-rc-2"],
+                    "26.3": ["26.3"],
+                }}))
+            }
+            fn bytes(&self, _: &str) -> Result<Vec<u8>> {
+                unreachable!()
+            }
+        }
+
+        assert_eq!(versions(&Fill, Platform::Paper).unwrap(), ["26.3", "26.2", "1.21.11", "1.21.4"]);
     }
 
     #[test]

@@ -5,11 +5,14 @@
   import ApplyBar from "./lib/ApplyBar.svelte";
   import Confirm from "./lib/Confirm.svelte";
   import Console from "./lib/Console.svelte";
+  import CreateDialog from "./lib/CreateDialog.svelte";
+  import Library from "./lib/Library.svelte";
+  import MemberDialog from "./lib/MemberDialog.svelte";
   import ModList from "./lib/ModList.svelte";
   import ModSheet from "./lib/ModSheet.svelte";
+  import Network from "./lib/Network.svelte";
   import Rail from "./lib/Rail.svelte";
   import SettingsView from "./lib/Settings.svelte";
-  import Setup from "./lib/Setup.svelte";
   import { api } from "./lib/api";
   import { store } from "./lib/state.svelte";
   import { plural } from "./lib/words";
@@ -19,19 +22,23 @@
   const players = $derived(plural(store.status.players.length, "jugador conectado", "jugadores conectados"));
 </script>
 
-{#if store.ready && !store.pack}
-  <Setup />
-{:else if store.ready}
+{#if store.ready}
   <div class="app">
     <Rail />
-    <div class="body" class:mail={store.view === "mods"}>
-      {#if store.view === "mods"}
+    <div class="body" class:mail={store.view === "mods" && store.pack}>
+      {#if store.view === "settings"}
+        <SettingsView />
+      {:else if store.view === "servers" || (!store.pack && !store.loading)}
+        <Library />
+      {:else if !store.pack}
+        <div></div>
+      {:else if store.view === "mods"}
         <ModList />
         <ModSheet />
-      {:else if store.view === "console"}
-        <Console />
+      {:else if store.view === "network"}
+        <Network />
       {:else}
-        <SettingsView />
+        <Console />
       {/if}
     </div>
     <ApplyBar />
@@ -40,6 +47,18 @@
 
 {#if store.dialog === "add"}
   <AddDialog />
+{:else if store.dialog === "create-server" || store.dialog === "create-network"}
+  <CreateDialog network={store.dialog === "create-network"} />
+{:else if store.dialog === "member"}
+  <MemberDialog />
+{:else if store.dialog === "forget"}
+  <Confirm
+    title={`¿Quitar ${store.item?.name ?? "este servidor"} de la lista?`}
+    text="La carpeta y el mundo se quedan como están. Puedes volver a agregarla cuando quieras."
+    no="Dejarlo"
+    yes="Quitar de la lista"
+    onyes={() => void store.forget()}
+  />
 {:else if store.dialog === "stop"}
   <Confirm title={`Hay ${players}`} text="El mundo se guarda antes de apagar." no="Dejarlo encendido" yes="Apagar y desconectar" onyes={() => store.stopServer()} />
 {:else if store.dialog === "apply"}

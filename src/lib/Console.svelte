@@ -26,7 +26,7 @@
     command = "";
     follow = true;
     store.log.push(`> ${text}`);
-    await store.run(() => api.send(text));
+    await store.run(() => api.send(store.path!, text));
   }
 </script>
 

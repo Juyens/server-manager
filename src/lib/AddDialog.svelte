@@ -6,7 +6,10 @@
   import Pic from "./Pic.svelte";
   import { api, type Hit } from "./api";
   import { store } from "./state.svelte";
-  import { failure, SIDES } from "./words";
+  import { describe, failure, SIDES } from "./words";
+
+  const title = store.plugins ? "Agregar plugin" : "Agregar mod";
+  const where = store.plugins ? "Nombre o enlace de Hangar o Modrinth" : "Nombre o enlace de Modrinth";
 
   const PAUSE = 300;
 
@@ -24,7 +27,7 @@
       const found = await api.search(text);
       if (mine !== asked) return;
       hits = found;
-      message = found.length > 0 ? "" : `No hay nada así para Fabric ${store.pack?.info.minecraft ?? ""}.`;
+      message = found.length > 0 ? "" : `No hay nada así para ${describe(store.pack?.info ?? null)}.`;
     } catch (e) {
       if (mine !== asked) return;
       hits = [];
@@ -50,19 +53,19 @@
   });
 </script>
 
-<Modal label="Agregar mod" top>
+<Modal label={title} top>
   <header class="row">
-    <h2 class="grow">Agregar mod</h2>
+    <h2 class="grow">{title}</h2>
     <button class="icon quiet" aria-label="Cerrar" title="Cerrar" onclick={() => (store.dialog = null)}><X size={16} aria-hidden="true" /></button>
   </header>
-  <input bind:this={input} bind:value={text} oninput={later} onkeydown={first} aria-label="Nombre o enlace de Modrinth" placeholder="Nombre o enlace de Modrinth" autocomplete="off" spellcheck="false" />
+  <input bind:this={input} bind:value={text} oninput={later} onkeydown={first} aria-label={where} placeholder={where} autocomplete="off" spellcheck="false" />
   <div class="hits">
     {#each hits as h (h.project)}
       {@const has = store.installed(h.project)}
       <button disabled={has} onclick={() => store.add(h)}>
         <Pic src={h.icon} size={28} />
         <span class="grow">{h.title}</span>
-        <span class="soft">{has ? "Ya está" : SIDES[store.addSide ?? h.side]}</span>
+        <span class="soft">{has ? "Ya está" : store.plugins ? (h.project.startsWith("hangar:") ? "Hangar" : "Modrinth") : SIDES[store.addSide ?? h.side]}</span>
       </button>
     {/each}
     {#if message}<p class="soft" role="status">{message}</p>{/if}

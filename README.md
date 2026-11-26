@@ -1,15 +1,23 @@
 # Server Mod Manager
 
-Manage the mods of a Fabric server and of your Modrinth instance from one window, so both always match.
+Manage Minecraft servers, their mods or plugins, and Velocity networks from one window.
 
-- Add, remove, and update mods from Modrinth, with their dependencies.
-- See at a glance what differs between the server and your instance, and choose which version stays.
-- Edit mod configs as options. Only the value you change is rewritten: comments and order stay.
-- Try every change on a copy of the server before touching the real one. If the copy does not start, it says which mod is to blame.
-- Start the server and use its console.
-- Export a `.mrpack` with what players need.
+- Paper, Purpur and Folia with plugins; Fabric, Forge and NeoForge with mods; Velocity as a proxy. The kind is read from the folder, nothing to set.
+- Add, remove, and update plugins from Hangar and Modrinth, and mods from Modrinth, with their dependencies.
+- For mods, keep a Modrinth App instance in step with the server: see what differs and choose which version stays.
+- Edit configs as options. Only the value you change is rewritten: comments and order stay.
+- Try every change on a copy of the server before touching the real one. If the copy does not start, it says which mod or plugin is to blame.
+- Create a server of any of those kinds, downloaded from its official source and checked against its hash.
+- Create a network: a Velocity proxy with Paper servers behind it, already linked with modern forwarding.
+- Manage a network: add servers (new, from a folder, or on another PC), take them out, change ports, choose where players land, start and stop everything at once.
+- Join a server on another PC to a network with the network's code.
+- Start any server and use its console. Export a `.mrpack` with what players need.
 
-The interface is in Spanish. Only Fabric and Modrinth are supported for now.
+The interface is in Spanish.
+
+## Networks
+
+The code a network shows is Velocity's forwarding secret. Servers on the same PC get it on their own and listen only on `127.0.0.1`, so nobody can skip the proxy. A server on another PC takes the code in its Network view; then the network adds it by `IP:port`. Fabric servers need the FabricProxy-Lite mod; Forge and NeoForge are not linked by the app.
 
 ## How a change is applied
 
@@ -40,4 +48,4 @@ The result is `target\release\server-mod-manager.exe`. It uses the WebView2 that
 - `src-tauri/`: what the window can ask for, and the running server.
 - `src/`: the window, in Svelte.
 
-`cargo run --release -p smm-core --example probe -- <server> <instance> [trial]` looks at a real server without the window.
+`cargo run --release -p smm-core --example probe -- <server> <instance> [trial]` looks at a real server without the window, and `--example create` makes servers and networks without it.

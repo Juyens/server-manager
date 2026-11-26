@@ -4,6 +4,9 @@
   import Pic from "./Pic.svelte";
   import type { Mod } from "./api";
   import { store } from "./state.svelte";
+  import { describe } from "./words";
+
+  const one = $derived(store.plugins ? "plugin" : "mod");
 
   const order = $derived([...store.groups.attention, ...store.groups.fine]);
 
@@ -46,11 +49,17 @@
   </button>
 {/snippet}
 
-<section aria-label="Mods">
+<section aria-label={store.plugins ? "Plugins" : "Mods"}>
+  <header>
+    <h2 class="name">{store.item?.name ?? store.pack?.info.name}</h2>
+    <span class="soft">{describe(store.pack?.info ?? null)}{store.item?.port ? ` · puerto ${store.item.port}` : ""}</span>
+  </header>
   <div class="tools">
     <input class="grow" type="search" aria-label="Buscar" placeholder="Buscar" bind:value={store.query} />
-    <button class="icon" aria-label="Agregar mod" title="Agregar mod" onclick={() => store.findOnModrinth("")}><Plus size={16} aria-hidden="true" /></button>
-    <button class="icon" aria-label="Exportar pack para jugadores" title="Exportar pack para jugadores" onclick={() => store.export()}><PackageOpen size={16} aria-hidden="true" /></button>
+    <button class="icon" aria-label="Agregar {one}" title="Agregar {one}" onclick={() => store.findOnModrinth("")}><Plus size={16} aria-hidden="true" /></button>
+    {#if store.instance}
+      <button class="icon" aria-label="Exportar pack para jugadores" title="Exportar pack para jugadores" onclick={() => store.export()}><PackageOpen size={16} aria-hidden="true" /></button>
+    {/if}
   </div>
   <div class="rows">
     {#if store.groups.attention.length > 0 || store.additions.length > 0}
@@ -74,7 +83,7 @@
       {#each store.groups.fine as m (m.id)}{@render item(m)}{/each}
     {/if}
     {#if order.length === 0 && store.additions.length === 0}
-      <p class="soft none">{store.query ? "Ningún mod tuyo se llama así." : "Este servidor no tiene mods."}</p>
+      <p class="soft none">{store.query ? `Ningún ${one} tuyo se llama así.` : `Este servidor no tiene ${one}s.`}</p>
     {/if}
     {#if store.offline}
       <p class="soft none">Sin conexión: no se buscaron actualizaciones. <button class="link" onclick={() => store.check()}>Reintentar</button></p>
@@ -83,7 +92,8 @@
 </section>
 
 <style>
-  section { background: var(--list); border-right: 1px solid var(--line); min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr); }
+  section { background: var(--list); border-right: 1px solid var(--line); min-height: 0; display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+  header { padding: 14px 16px 0; display: grid; gap: 2px; }
   .tools { display: flex; gap: 8px; padding: 12px; }
   .rows { overflow-y: auto; min-height: 0; padding: 0 8px 16px; }
   .head { display: flex; justify-content: space-between; align-items: center; min-height: 34px; padding: 4px 0 0 8px; }

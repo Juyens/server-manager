@@ -17,6 +17,7 @@
   --accent-hover: #8fc4ff;
   --on-accent: #06213f;
   --accent-text: #8fc4ff;
+  --ok: #7fd99a;
   --warn: #f3c76d;
   --bad: #ff9d94;
   --bad-bg: #45201f;
@@ -122,6 +123,7 @@ h2 { font-size: 15px; font-weight: 600; }
 h3 { font-size: 13px; font-weight: 600; }
 
 .soft { color: var(--soft); }
+.ok { color: var(--ok); }
 .warn { color: var(--warn); }
 .bad { color: var(--bad); }
 .accent { color: var(--accent-text); }

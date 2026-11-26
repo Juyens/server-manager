@@ -1,30 +1,41 @@
 <script lang="ts">
-  import { Play, Puzzle, Settings2, Square, Terminal } from "@lucide/svelte";
+  import { LayoutList, Network, Play, Puzzle, Settings2, Square, Terminal } from "@lucide/svelte";
 
   import { store, type View } from "./state.svelte";
 
-  const ITEMS: [View, typeof Puzzle, string][] = [
-    ["mods", Puzzle, "Mods"],
-    ["console", Terminal, "Consola"],
-    ["settings", Settings2, "Ajustes"],
-  ];
+  const items = $derived<[View, typeof Puzzle, string][]>(
+    store.pack
+      ? [
+          ["servers", LayoutList, "Servidores"],
+          ["mods", Puzzle, store.plugins ? "Plugins" : "Mods"],
+          ["network", Network, "Network"],
+          ["console", Terminal, "Consola"],
+          ["settings", Settings2, "Ajustes"],
+        ]
+      : [
+          ["servers", LayoutList, "Servidores"],
+          ["settings", Settings2, "Ajustes"],
+        ],
+  );
 </script>
 
 <nav aria-label="Secciones">
-  {#each ITEMS as [view, Icon, label] (view)}
+  {#each items as [view, Icon, label] (view)}
     <button aria-current={store.view === view ? "page" : undefined} onclick={() => (store.view = view)}>
       <Icon size={20} strokeWidth={1.75} aria-hidden="true" />{label}
     </button>
   {/each}
-  {#if store.live}
-    <button class="power stop" disabled={store.status.phase === "stopping"} onclick={() => store.stopServer()}>
-      <Square size={20} strokeWidth={1.75} aria-hidden="true" />
-      {store.status.phase === "starting" ? "Cancelar" : "Apagar"}
-    </button>
-  {:else}
-    <button class="power" class:primary={store.count === 0 && store.step === null} onclick={() => store.startServer()}>
-      <Play size={20} strokeWidth={1.75} aria-hidden="true" />Iniciar
-    </button>
+  {#if store.pack}
+    {#if store.live}
+      <button class="power stop" disabled={store.status.phase === "stopping"} onclick={() => store.stopServer()}>
+        <Square size={20} strokeWidth={1.75} aria-hidden="true" />
+        {store.status.phase === "starting" ? "Cancelar" : "Apagar"}
+      </button>
+    {:else}
+      <button class="power" class:primary={store.count === 0 && store.step === null} title={store.proxy ? "Enciende la network entera" : undefined} onclick={() => store.startServer()}>
+        <Play size={20} strokeWidth={1.75} aria-hidden="true" />Iniciar
+      </button>
+    {/if}
   {/if}
 </nav>
 

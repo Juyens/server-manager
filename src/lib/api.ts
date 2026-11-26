@@ -26,8 +26,18 @@ export interface Mod {
   configs: ConfigRef[];
 }
 
+export type Platform = "fabric" | "forge" | "neo_forge" | "paper" | "purpur" | "folia" | "velocity";
+
+export interface ServerInfo {
+  name: string;
+  platform: Platform;
+  /** Empty for a proxy. */
+  minecraft: string;
+  loader: string;
+}
+
 export interface Pack {
-  info: { name: string; launcher: string; minecraft: string; loader: string };
+  info: ServerInfo;
   mods: Mod[];
 }
 
@@ -88,12 +98,29 @@ export type Cause =
 
 export type Applied = { kind: "done"; tried: boolean } | { kind: "failed"; cause: Cause };
 
-export interface Settings {
-  server: string | null;
+export interface Entry {
+  path: string;
   instance: string | null;
+}
+
+export interface Settings {
+  servers: Entry[];
+  current: string | null;
   memory_mb: number;
   java: string | null;
   beta: boolean;
+}
+
+/** One server in the app's list. */
+export interface Item {
+  path: string;
+  name: string;
+  /** Missing when the folder holds no server any more. */
+  info: ServerInfo | null;
+  port: number | null;
+  phase: Phase;
+  /** The proxy it is behind, when the app knows both. */
+  proxy: string | null;
 }
 
 export type Phase = "stopped" | "starting" | "running" | "stopping" | "crashed";
@@ -104,14 +131,61 @@ export interface Status {
   cause: Cause | null;
 }
 
+export interface Member {
+  name: string;
+  address: string;
+}
+
+export interface Network {
+  bind: string;
+  online_mode: boolean;
+  code: string;
+  servers: Member[];
+  order: string[];
+}
+
+export interface NetworkView {
+  network: Network;
+  members: (Member & { path: string | null; phase: Phase })[];
+}
+
+export interface Blueprint {
+  platform: Platform;
+  minecraft: string;
+  folder: string;
+  port: number;
+  online_mode: boolean;
+  eula: boolean;
+}
+
+export interface NewNetwork {
+  parent: string;
+  name: string;
+  minecraft: string;
+  port: number;
+  servers: string[];
+  online_mode: boolean;
+  eula: boolean;
+}
+
+export type Join =
+  | { kind: "new"; platform: Platform; minecraft: string; port: number; eula: boolean }
+  | { kind: "existing"; path: string }
+  | { kind: "remote"; address: string };
+
 export interface Failure {
   code: string;
   detail: string;
 }
 
 export const api = {
-  settings: () => invoke<{ settings: Settings; instances: string[] }>("settings"),
-  saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
+  settings: () => invoke<{ settings: Settings; instances: string[]; library: Item[] }>("settings"),
+  library: () => invoke<Item[]>("library_list"),
+  saveSettings: (s: { memoryMb: number; java: string | null; beta: boolean }) => invoke<Settings>("save_settings", s),
+  setInstance: (instance: string | null) => invoke<Settings>("set_instance", { instance }),
+  select: (path: string) => invoke<Settings>("select", { path }),
+  addFolder: (path: string, instance: string | null) => invoke<Settings>("add_folder", { path, instance }),
+  forget: (path: string) => invoke<Settings>("forget", { path }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   pickJava: () => invoke<string | null>("pick_java"),
   load: () => invoke<Pack>("load"),
@@ -123,10 +197,24 @@ export const api = {
   cancel: () => invoke<void>("cancel"),
   undo: () => invoke<void>("undo"),
   export: () => invoke<number | null>("export"),
-  startServer: () => invoke<void>("start_server"),
-  acceptEula: () => invoke<void>("accept_eula"),
-  stopServer: () => invoke<void>("stop_server"),
-  send: (command: string) => invoke<void>("send_command", { command }),
-  serverLog: () => invoke<{ status: Status; lines: string[] }>("server_log"),
+  startServer: (path: string) => invoke<void>("start_server", { path }),
+  stopServer: (path: string) => invoke<void>("stop_server", { path }),
+  startNetwork: (proxy: string) => invoke<void>("start_network", { proxy }),
+  stopNetwork: (proxy: string) => invoke<void>("stop_network", { proxy }),
+  acceptEula: (path: string) => invoke<void>("accept_eula", { path }),
+  send: (path: string, command: string) => invoke<void>("send_command", { path, command }),
+  serverLog: (path: string) => invoke<{ status: Status; lines: string[] }>("server_log", { path }),
+  versions: (platform: Platform) => invoke<string[]>("versions", { platform }),
+  freePort: (from: number) => invoke<number>("free_port", { from }),
+  createServer: (plan: Blueprint) => invoke<Settings>("create_server", { plan }),
+  createNetwork: (plan: NewNetwork) => invoke<Settings>("create_network", { plan }),
+  network: (proxy: string) => invoke<NetworkView>("network_view", { proxy }),
+  networkAdd: (proxy: string, name: string, how: Join) => invoke<NetworkView>("network_add", { proxy, name, how }),
+  networkRemove: (proxy: string, name: string) => invoke<NetworkView>("network_remove", { proxy, name }),
+  networkPort: (proxy: string, name: string, port: number) => invoke<NetworkView>("network_port", { proxy, name, port }),
+  networkBind: (proxy: string, port: number) => invoke<NetworkView>("network_bind", { proxy, port }),
+  networkOrder: (proxy: string, order: string[]) => invoke<NetworkView>("network_order", { proxy, order }),
+  networkNewCode: (proxy: string) => invoke<NetworkView>("network_new_code", { proxy }),
+  joinWithCode: (code: string, onlineMode: boolean) => invoke<void>("join_with_code", { code, onlineMode }),
   quit: () => invoke<void>("quit"),
 };

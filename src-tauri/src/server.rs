@@ -215,18 +215,30 @@ impl Server {
     }
 }
 
-/// `[..]: Juyens[/127.0.0.1:58904] logged in with entity id 76 at (..)`
+/// `[..]: Juyens[/127.0.0.1:58904] logged in with entity id 76 at (..)`, or
+/// on a proxy `[..]: [connected player] Juyens (/127.0.0.1:65013) has connected`
 fn joined(line: &str) -> Option<&str> {
-    let (before, _) = line.split_once("] logged in with entity id")?;
+    if let Some((before, _)) = line.split_once("] logged in with entity id") {
+        return name(before.split_once("]: ")?.1.split_once('[')?.0);
+    }
 
-    name(before.split_once("]: ")?.1.split_once('[')?.0)
+    proxied(line, ") has connected")
 }
 
-/// `[..]: Juyens lost connection: Disconnected`
+/// `[..]: Juyens lost connection: Disconnected`, or on a proxy
+/// `[..]: [connected player] Juyens (/127.0.0.1:65013) has disconnected: ..`
 fn left(line: &str) -> Option<&str> {
-    let (before, _) = line.split_once(" lost connection:")?;
+    if let Some((before, _)) = line.split_once(" lost connection:") {
+        return name(before.split_once("]: ")?.1);
+    }
 
-    name(before.split_once("]: ")?.1)
+    proxied(line, ") has disconnected")
+}
+
+fn proxied<'a>(line: &'a str, end: &str) -> Option<&'a str> {
+    let (before, _) = line.split_once(end)?;
+
+    name(before.split_once("]: [connected player] ")?.1.split_once(" (")?.0)
 }
 
 /// Chat can contain any text, so only a plain player name counts.
@@ -254,6 +266,22 @@ mod tests {
         );
         assert_eq!(
             left("[21:18:44] [Server thread/INFO]: <Luis> Juyens lost connection: lol"),
+            None
+        );
+    }
+
+    #[test]
+    fn players_come_and_go_through_a_proxy() {
+        assert_eq!(
+            joined("[07:21:36 INFO]: [connected player] Tester (/127.0.0.1:65013) has connected"),
+            Some("Tester")
+        );
+        assert_eq!(
+            left("[07:21:36 INFO]: [connected player] Tester (/127.0.0.1:65013) has disconnected: bye"),
+            Some("Tester")
+        );
+        assert_eq!(
+            joined("[07:21:36 INFO]: [server connection] Tester -> lobby has connected"),
             None
         );
     }

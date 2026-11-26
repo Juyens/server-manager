@@ -90,12 +90,14 @@
 
         <div class="facts">
           <dl>
-            <dt><label for="side">Va en</label></dt>
-            <dd>
-              <select id="side" value={side} disabled={!store.settings.instance || (pending && pending.kind !== "side")} onchange={(e) => move(m, e.currentTarget.value as Side)}>
-                {#each Object.entries(SIDES) as [value, label] (value)}<option {value}>{label}</option>{/each}
-              </select>
-            </dd>
+            {#if !store.plugins}
+              <dt><label for="side">Va en</label></dt>
+              <dd>
+                <select id="side" value={side} disabled={!store.instance || (pending && pending.kind !== "side")} onchange={(e) => move(m, e.currentTarget.value as Side)}>
+                  {#each Object.entries(SIDES) as [value, label] (value)}<option {value}>{label}</option>{/each}
+                </select>
+              </dd>
+            {/if}
             {#if needs.length > 0}
               <dt>Necesita</dt>
               <dd>{#each needs as x, i (x.id)}<button class="link" onclick={() => store.select(x.id)}>{x.name}</button>{i < needs.length - 1 ? ", " : ""}{/each}</dd>
@@ -106,15 +108,15 @@
             {/if}
           </dl>
           <div>
-            {@render version(m, "server", "Servidor")}
-            {#if store.settings.instance}{@render version(m, "instance", "Instancia")}{/if}
+            {@render version(m, "server", store.plugins ? "Versión" : "Servidor")}
+            {#if store.instance}{@render version(m, "instance", "Instancia")}{/if}
           </div>
         </div>
 
         {#if m.configs.length > 0}
           <ConfigEditor mod={m} />
         {:else}
-          <p class="soft">Este mod no tiene configs.</p>
+          <p class="soft">{store.plugins ? "Este plugin no tiene configs o aún no las creó: arranca el servidor una vez." : "Este mod no tiene configs."}</p>
         {/if}
       </div>
     {/key}

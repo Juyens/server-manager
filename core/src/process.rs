@@ -139,10 +139,31 @@ fn read_lines(
         // By bytes, because a mod may print something that is not UTF-8 and
         // that should not end the console.
         while matches!(source.read_until(b'\n', &mut line), Ok(n) if n > 0) {
-            on_line(String::from_utf8_lossy(&line).trim_end());
+            on_line(&plain(String::from_utf8_lossy(&line).trim_end()));
             line.clear();
         }
     })
+}
+
+/// Without the color codes some servers, like Velocity, print to a console.
+fn plain(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+
+    while let Some(c) = chars.next() {
+        if c != '\u{1b}' {
+            out.push(c);
+        } else if chars.next() == Some('[') {
+            // A control sequence ends at its first letter.
+            for c in chars.by_ref() {
+                if ('@'..='~').contains(&c) {
+                    break;
+                }
+            }
+        }
+    }
+
+    out
 }
 
 pub fn hide_window(command: &mut Command) {
@@ -222,6 +243,15 @@ pub fn script_flags(folder: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn color_codes_are_left_out() {
+        assert_eq!(
+            plain("has disconnected: \u{1b}[38;5;9mSe ha producido un error.\u{1b}[0m"),
+            "has disconnected: Se ha producido un error."
+        );
+        assert_eq!(plain("plain [text]"), "plain [text]");
+    }
 
     #[test]
     fn flags_come_from_the_script_without_its_memory() {

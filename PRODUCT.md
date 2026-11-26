@@ -12,11 +12,11 @@ Tauri 2 with Rust for the logic; Svelte 5 and TypeScript for the window. Chosen 
 
 ## Users
 
-People who run a modded Minecraft server with friends. Usually one person hosts on their own PC, changes mods often, and also plays. They know Minecraft and mods, not servers or Java. Not only Drimtim: the app is for any such server.
+People who run Minecraft servers with friends: modded (Fabric, Forge, NeoForge) or with plugins (Paper, Purpur, Folia), sometimes several joined by a Velocity proxy. Usually one person hosts on their own PC, changes mods or plugins often, and also plays. They know Minecraft, mods and plugins, not servers, proxies or Java. Not only Drimtim: the app is for any such server.
 
 ## Product Purpose
 
-Keep a server's mods and the player's instance working together: add, remove, update, adjust configs, match with the instance, and start the server to try the result. Success means changing mods without ending up with a server that does not start or players who cannot join.
+Create servers and networks and keep them working: add, remove, update and configure mods or plugins, match a modded server with the player's instance, link servers into a network, and start them to try the result. Success means changing things without ending up with a server that does not start or players who cannot join.
 
 ## Positioning
 
@@ -32,7 +32,9 @@ Real cases from this user's own server: updating in Modrinth App left 9 mods new
 - Server folder is a normal Fabric server; mods come from Modrinth; jars are locked by Windows while the server runs.
 - Confirmed: changes wait in one place and are tried on a copy of the server before applying; undo right after applying; export a .mrpack for players.
 - Rejected: a history screen, an on/off status message.
-- Undecided: Forge, NeoForge and Quilt support, several servers at once.
+- Confirmed: several servers in one list; Paper, Purpur, Folia, Velocity, Fabric, Forge and NeoForge; plugins from Hangar and Modrinth.
+- Confirmed: create a server or a network (Velocity plus Paper servers); manage the network (add, remove, ports, default server, start and stop all); join a server on another PC with the network's code.
+- Undecided: Quilt; linking Forge and NeoForge servers to a proxy.
 - No accounts, teams, or GitHub inside the app.
 
 ## Brand Commitments

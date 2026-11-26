@@ -10,7 +10,9 @@ import {
   type Document,
   type Failure,
   type Hit,
+  type Item,
   type Mod,
+  type NetworkView,
   type Online,
   type Pack,
   type Root,
@@ -19,9 +21,9 @@ import {
   type Side,
   type Status,
 } from "./api";
-import { failure, plural } from "./words";
+import { failure, plural, takesPlugins } from "./words";
 
-export type View = "mods" | "console" | "settings";
+export type View = "servers" | "mods" | "network" | "console" | "settings";
 
 /** What one mod is waiting to have done to it. */
 export type Pending =
@@ -44,24 +46,33 @@ export interface FileEdit {
   text: string | null;
 }
 
-export type Dialog = "add" | "stop" | "apply" | "close" | null;
+export type Dialog = "add" | "stop" | "apply" | "close" | "create-server" | "create-network" | "member" | "forget" | null;
 
 const LOG_LIMIT = 2000;
 const NOTHING: Online = { updates: {}, both: [], projects: {} };
+const STOPPED: Status = { phase: "stopped", players: [], cause: null };
 
 export const fileKey = (at: ConfigRef) => `${at.root}:${at.file}`;
 export const fieldKey = (f: { section: string; key: string }) => `${f.section}\n${f.key}`;
 
 class Store {
   ready = $state(false);
-  settings = $state<Settings>({ server: null, instance: null, memory_mb: 4096, java: null, beta: false });
+  settings = $state<Settings>({ servers: [], current: null, memory_mb: 4096, java: null, beta: false });
   instances = $state<string[]>([]);
+  library = $state.raw<Item[]>([]);
+  /** How each server the app started is doing, by folder. */
+  statuses = $state<Record<string, Status>>({});
+  /** What a server being created is doing. */
+  making = $state<{ name: string; step: string } | null>(null);
+  /** The open proxy's network, while it is open. */
+  net = $state.raw<NetworkView | null>(null);
+  loading = $state(false);
   pack = $state.raw<Pack | null>(null);
   online = $state.raw<Online>(NOTHING);
   icons = $state.raw<Record<string, string>>({});
   offline = $state(false);
 
-  view = $state<View>("mods");
+  view = $state<View>("servers");
   selected = $state<string | null>(null);
   query = $state("");
   dialog = $state<Dialog>(null);
@@ -75,12 +86,17 @@ class Store {
   step = $state<string | null>(null);
   failed = $state<Cause | null>(null);
 
-  status = $state<Status>({ phase: "stopped", players: [], cause: null });
   log = $state<string[]>([]);
 
   toast = $state<{ text: string; undo: boolean } | null>(null);
   #toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+  path = $derived(this.settings.current);
+  item = $derived(this.library.find((i) => i.path === this.path) ?? null);
+  status = $derived((this.path && this.statuses[this.path]) || STOPPED);
+  instance = $derived(this.settings.servers.find((e) => e.path === this.path)?.instance ?? null);
+  plugins = $derived(takesPlugins(this.pack?.info.platform ?? this.item?.info?.platform));
+  proxy = $derived(this.pack?.info.platform === "velocity");
   mods = $derived(this.pack?.mods ?? []);
   live = $derived(["starting", "running", "stopping"].includes(this.status.phase));
   count = $derived(Object.keys(this.pending).length + Object.keys(this.edits).length);
@@ -102,36 +118,114 @@ class Store {
   );
 
   async start() {
-    await listen<string>("server-line", (e) => {
-      this.log.push(e.payload);
+    await listen<{ server: string; line: string }>("server-line", (e) => {
+      if (e.payload.server !== this.path) return;
+      this.log.push(e.payload.line);
 
       if (this.log.length > LOG_LIMIT) {
         this.log.splice(0, this.log.length - LOG_LIMIT);
       }
     });
-    await listen<Status>("server-status", (e) => (this.status = e.payload));
+    await listen<{ server: string; status: Status }>("server-status", (e) => {
+      const { server, status } = e.payload;
+      const was = this.statuses[server]?.phase;
+      this.statuses[server] = status;
+      if (was !== status.phase) this.library = this.library.map((i) => (i.path === server ? { ...i, phase: status.phase } : i));
+    });
+    await listen<{ name: string; step: string }>("create-step", (e) => (this.making = e.payload));
     await listen<string>("apply-step", (e) => {
       if (this.step !== null) this.step = e.payload;
     });
     await listen("close-blocked", () => (this.dialog = "close"));
 
-    const { settings, instances } = await api.settings();
+    const { settings, instances, library } = await api.settings();
     this.settings = settings;
     this.instances = instances;
-    const { status, lines } = await api.serverLog();
-    this.status = status;
-    this.log = lines;
-
-    if (settings.server) {
-      await this.reload();
-    }
-
+    this.library = library;
     this.ready = true;
+
+    if (settings.current && this.item?.info) {
+      this.view = "mods";
+      await this.#enter();
+    }
 
     // Jars change outside the app too: look again when it gets the focus back.
     await getCurrentWindow().onFocusChanged(({ payload: focused }) => {
       if (focused && this.pack && this.step === null) void this.refresh();
     });
+  }
+
+  /** Open another server in the window. */
+  async open(path: string, view: View = "mods", again = false) {
+    if (this.step !== null) return;
+
+    // Unapplied changes stay when it is the same server.
+    if (path === this.path && this.pack && !again) {
+      this.view = view;
+      return;
+    }
+
+    if (path !== this.path) {
+      try {
+        this.settings = await api.select(path);
+      } catch (e) {
+        this.say(failure(e));
+        return;
+      }
+    }
+
+    this.view = view;
+    await this.#enter();
+  }
+
+  /** Start over with the server the settings point at. */
+  async #enter() {
+    this.dropAll();
+    this.selected = null;
+    this.query = "";
+    this.pack = null;
+    this.online = NOTHING;
+    this.icons = {};
+    this.offline = false;
+    this.net = null;
+    const path = this.path;
+    if (!path) return;
+    this.loading = true;
+
+    try {
+      const { status, lines } = await api.serverLog(path);
+      this.statuses[path] = status;
+      this.log = lines;
+      await this.reload();
+      if (this.proxy) await this.loadNetwork();
+    } finally {
+      this.loading = false;
+    }
+  }
+
+  async loadNetwork() {
+    if (!this.path || !this.proxy) return;
+
+    try {
+      this.net = await api.network(this.path);
+    } catch (e) {
+      this.say(failure(e));
+    }
+  }
+
+  /** Change the network and show how it is after. */
+  async network(change: (proxy: string) => Promise<NetworkView>) {
+    const proxy = this.path;
+    if (!proxy) return false;
+
+    return this.run(async () => {
+      this.net = await change(proxy);
+      await this.refreshLibrary();
+    });
+  }
+
+  async refreshLibrary() {
+    this.library = await api.library();
   }
 
   /** Read everything again, from disk and then from Modrinth. */
@@ -199,7 +293,7 @@ class Store {
     if (m.server && m.instance && m.server.sha512 !== m.instance.sha512 && m.server.version !== m.instance.version) {
       return { kind: "differs" };
     }
-    if (this.settings.instance && m.side !== "both" && this.online.both.includes(m.id)) {
+    if (this.instance && m.side !== "both" && this.online.both.includes(m.id)) {
       return { kind: "half", lacks: m.side === "server" ? "instance" : "server" };
     }
     if (this.online.updates[m.id]) return { kind: "update" };
@@ -321,7 +415,7 @@ class Store {
       }
 
       this.dialog = null;
-      await this.run(() => api.stopServer());
+      await this.run(() => api.stopServer(this.path!));
       if (!(await this.#stopped())) return;
     }
 
@@ -363,14 +457,18 @@ class Store {
   }
 
   async startServer() {
-    if (await this.run(() => api.startServer())) {
+    const path = this.path;
+    if (!path) return;
+
+    // A proxy alone lets nobody play: start the servers behind it too.
+    if (await this.run(() => (this.proxy ? api.startNetwork(path) : api.startServer(path)))) {
       this.log = [];
-      this.view = "console";
+      if (this.view !== "network") this.view = "console";
     }
   }
 
   async acceptEula() {
-    if (await this.run(() => api.acceptEula())) this.failed = null;
+    if (await this.run(() => api.acceptEula(this.path!))) this.failed = null;
   }
 
   async stopServer() {
@@ -380,7 +478,8 @@ class Store {
     }
 
     this.dialog = null;
-    await this.run(() => api.stopServer());
+    const path = this.path!;
+    await this.run(() => (this.proxy ? api.stopNetwork(path) : api.stopServer(path)));
   }
 
   async export() {
@@ -390,22 +489,34 @@ class Store {
     });
   }
 
-  async save(next: Settings) {
+  async save(next: { memory_mb: number; java: string | null; beta: boolean }) {
     return this.run(async () => {
-      const moved = next.server !== this.settings.server || next.instance !== this.settings.instance;
-      const online = moved || next.beta !== this.settings.beta;
-      await api.saveSettings($state.snapshot(next) as Settings);
-      this.settings = next;
-
-      if (moved) {
-        this.dropAll();
-        this.selected = null;
-        this.online = NOTHING;
-        await this.reload();
-      } else if (online) {
-        await this.check();
-      }
+      const online = next.beta !== this.settings.beta;
+      this.settings = await api.saveSettings({ memoryMb: next.memory_mb, java: next.java, beta: next.beta });
+      if (online) await this.check();
     });
+  }
+
+  async setInstance(instance: string | null) {
+    return this.run(async () => {
+      this.settings = await api.setInstance(instance);
+      await this.#enter();
+    });
+  }
+
+  async forget() {
+    const path = this.path;
+    this.dialog = null;
+    if (path) await this.run(async () => this.settled(await api.forget(path), "servers"));
+  }
+
+  /** The settings changed on the other side: show where they point now. */
+  async settled(settings: Settings, view: View = "mods") {
+    this.settings = settings;
+    await this.refreshLibrary();
+
+    if (settings.current) await this.open(settings.current, view, true);
+    else this.view = "servers";
   }
 
   /** Do something that may fail, saying why when it does. */

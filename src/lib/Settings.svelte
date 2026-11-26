@@ -1,25 +1,18 @@
 <script lang="ts">
   import { api } from "./api";
   import { store } from "./state.svelte";
+  import { last } from "./words";
 
   const MEMORY = [2, 3, 4, 6, 8, 10, 12, 16];
   const OTHER = "?";
 
-  const last = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
-  const instances = $derived(
-    store.settings.instance && !store.instances.includes(store.settings.instance) ? [...store.instances, store.settings.instance] : store.instances,
-  );
-
-  async function pickServer() {
-    const server = await api.pickFolder();
-    if (server) await store.save({ ...store.settings, server });
-  }
+  const instances = $derived(store.instance && !store.instances.includes(store.instance) ? [...store.instances, store.instance] : store.instances);
 
   async function instance(e: Event & { currentTarget: HTMLSelectElement }) {
     const chosen = e.currentTarget.value;
     const next = chosen === OTHER ? await api.pickFolder() : chosen || null;
-    if (chosen !== OTHER || next) await store.save({ ...store.settings, instance: next });
-    e.currentTarget.value = store.settings.instance ?? "";
+    if (chosen !== OTHER || next) await store.setInstance(next);
+    e.currentTarget.value = store.instance ?? "";
   }
 
   async function java(e: Event & { currentTarget: HTMLSelectElement }) {
@@ -31,20 +24,26 @@
 </script>
 
 <main>
+  {#if store.path}
+    <h2>Este servidor</h2>
+    <div class="field">
+      <span><span class="label">Carpeta</span><span class="soft mono selectable">{store.path}</span></span>
+      <button disabled={store.live} onclick={() => (store.dialog = "forget")}>Quitar de la lista</button>
+    </div>
+    {#if store.pack && !store.plugins}
+      <div class="field">
+        <label for="instance">Instancia de Modrinth App</label>
+        <select id="instance" value={store.instance ?? ""} onchange={instance}>
+          <option value="">Ninguna</option>
+          {#each instances as path (path)}<option value={path}>{last(path)}</option>{/each}
+          <option value={OTHER}>Elegir otra…</option>
+        </select>
+      </div>
+    {/if}
+  {/if}
+  <h2>Todos los servidores</h2>
   <div class="field">
-    <span><span class="label">Servidor</span><span class="soft mono selectable">{store.settings.server}</span></span>
-    <button onclick={pickServer}>Cambiar carpeta</button>
-  </div>
-  <div class="field">
-    <label for="instance">Instancia de Modrinth App</label>
-    <select id="instance" value={store.settings.instance ?? ""} onchange={instance}>
-      <option value="">Ninguna</option>
-      {#each instances as path (path)}<option value={path}>{last(path)}</option>{/each}
-      <option value={OTHER}>Elegir otra…</option>
-    </select>
-  </div>
-  <div class="field">
-    <label for="memory">Memoria</label>
+    <label for="memory">Memoria<span class="soft"> (un proxy usa 1 GB como mucho)</span></label>
     <select id="memory" value={store.settings.memory_mb} onchange={(e) => store.save({ ...store.settings, memory_mb: Number(e.currentTarget.value) })}>
       {#each MEMORY as gb (gb)}<option value={gb * 1024}>{gb} GB</option>{/each}
     </select>
@@ -65,6 +64,8 @@
 
 <style>
   main { padding: 18px 22px 28px; max-width: 720px; overflow-y: auto; }
-  .field:first-child { border-top: 0; }
+  h2 { padding: 0 0 6px; }
+  h2:not(:first-child) { padding-top: 26px; }
   .label { display: block; }
+  button:disabled { opacity: 0.55; cursor: default; }
 </style>
