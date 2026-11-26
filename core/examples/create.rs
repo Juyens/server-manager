@@ -40,6 +40,12 @@ fn main() -> smm_core::Result<()> {
         Ok(info)
     };
 
+    if args[0] == "sync" {
+        let code = network::configure_proxy(&folder, false)?;
+        println!("{code} {:?}", network::read(&folder)?);
+        return Ok(());
+    }
+
     if args[0] != "network" {
         let platform: Platform = serde_json::from_value(serde_json::json!(args[0])).expect("a platform");
         println!("versions: {:?}", create::versions(&fetch, platform).map(|v| v.into_iter().take(5).collect::<Vec<_>>()));

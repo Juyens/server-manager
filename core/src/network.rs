@@ -101,10 +101,6 @@ pub fn configure_proxy(proxy: &Path, online_mode: bool) -> Result<String> {
         }
     }
 
-    if let Some(hosts) = doc.get_mut("forced-hosts").and_then(Item::as_table_mut) {
-        hosts.retain(|_, v| !v.as_array().is_some_and(|a| a.iter().any(|s| s.as_str() == Some("lobby"))));
-    }
-
     sync_order(&mut doc);
     save(proxy, &doc)?;
 
@@ -302,6 +298,14 @@ fn sync_order(doc: &mut DocumentMut) {
     // "try" goes last so the servers stay together above it.
     servers.remove("try");
     servers.insert("try", value(list));
+
+    // Velocity refuses to start while a host points at a server that is gone.
+    if let Some(hosts) = doc.get_mut("forced-hosts").and_then(Item::as_table_mut) {
+        hosts.retain(|_, v| {
+            v.as_array()
+                .is_some_and(|a| a.iter().all(|s| s.as_str().is_some_and(|s| names.iter().any(|n| n == s))))
+        });
+    }
 }
 
 fn check_name(name: &str) -> Result<()> {
@@ -355,6 +359,12 @@ try = [
 "lobby.example.com" = [
     "lobby"
 ]
+"factions.example.com" = [
+    "factions"
+]
+"minigames.example.com" = [
+    "minigames"
+]
 "#;
 
     fn proxy() -> tempfile::TempDir {
@@ -378,7 +388,7 @@ try = [
         let text = fs::read_to_string(dir.path().join(VELOCITY)).unwrap();
         assert!(text.contains("player-info-forwarding-mode = \"modern\""));
         assert!(text.contains("# Config version. Do not change this"), "comments stay");
-        assert!(!text.contains("lobby.example.com"));
+        assert!(!text.contains("example.com"));
     }
 
     #[test]
@@ -387,6 +397,9 @@ try = [
         configure_proxy(dir.path(), true).unwrap();
 
         put_server(dir.path(), "lobby", "127.0.0.1:25566").unwrap();
+        let mut doc = load(dir.path()).unwrap();
+        doc["forced-hosts"]["play.example.com"] = value(Array::from_iter(["lobby"]));
+        save(dir.path(), &doc).unwrap();
         put_server(dir.path(), "survival", "192.168.1.20:25567").unwrap();
         assert_eq!(read(dir.path()).unwrap().order, ["lobby"]);
 
@@ -396,6 +409,7 @@ try = [
 
         assert_eq!(net.servers, [Member { name: "lobby".into(), address: "127.0.0.1:25566".into() }]);
         assert_eq!(net.order, ["lobby"]);
+        assert!(fs::read_to_string(dir.path().join(VELOCITY)).unwrap().contains("play.example.com"), "a host of a real server stays");
         assert!(put_server(dir.path(), "try", "127.0.0.1:1").is_err());
         assert!(put_server(dir.path(), "x", "nope").is_err());
         assert!(put_server(dir.path(), "a\"b", "127.0.0.1:1").is_err());
