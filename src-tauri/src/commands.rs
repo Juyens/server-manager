@@ -703,17 +703,33 @@ pub fn network_order(app: State<App>, proxy: PathBuf, order: Vec<String>) -> Res
 /// A new code, given to every server of the network on this machine.
 #[tauri::command(async)]
 pub fn network_new_code(app: State<App>, proxy: PathBuf) -> Result<NetworkView> {
-    let code = network::new_secret(&proxy)?;
-    let online = network::read(&proxy)?.online_mode;
+    network::new_secret(&proxy)?;
+    relink(&app, &proxy)?;
 
-    for member in members(&app, &proxy)? {
+    network_view(app, proxy)
+}
+
+/// Premium accounts only, or anyone, for the whole network.
+#[tauri::command(async)]
+pub fn network_online(app: State<App>, proxy: PathBuf, online_mode: bool) -> Result<NetworkView> {
+    network::set_online_mode(&proxy, online_mode)?;
+    relink(&app, &proxy)?;
+
+    network_view(app, proxy)
+}
+
+/// Tell the servers of the network on this machine how the proxy is set.
+fn relink(app: &App, proxy: &Path) -> Result<()> {
+    let net = network::read(proxy)?;
+
+    for member in members(app, proxy)? {
         if let Some(path) = member.path {
             let info = ServerInfo::read(&path)?;
-            network::link(&path, info.platform, &code, online, true)?;
+            network::link(&path, info.platform, &net.code, net.online_mode, true)?;
         }
     }
 
-    network_view(app, proxy)
+    Ok(())
 }
 
 /// Make the open server accept a proxy elsewhere, by the code it shows.

@@ -145,6 +145,14 @@ pub fn remove_server(proxy: &Path, name: &str) -> Result<()> {
 }
 
 /// Where players arrive first, then the rest in the order given.
+/// Whether the proxy checks Minecraft accounts. Servers behind it must be told too.
+pub fn set_online_mode(proxy: &Path, online_mode: bool) -> Result<()> {
+    let mut doc = load(proxy)?;
+    doc["online-mode"] = value(online_mode);
+
+    save(proxy, &doc)
+}
+
 pub fn set_order(proxy: &Path, order: &[String]) -> Result<()> {
     let mut doc = load(proxy)?;
     let mut list = Array::new();

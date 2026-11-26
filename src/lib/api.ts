@@ -220,6 +220,7 @@ export const api = {
   networkBind: (proxy: string, port: number) => invoke<NetworkView>("network_bind", { proxy, port }),
   networkOrder: (proxy: string, order: string[]) => invoke<NetworkView>("network_order", { proxy, order }),
   networkNewCode: (proxy: string) => invoke<NetworkView>("network_new_code", { proxy }),
+  networkOnline: (proxy: string, onlineMode: boolean) => invoke<NetworkView>("network_online", { proxy, onlineMode }),
   joinWithCode: (code: string, onlineMode: boolean) => invoke<void>("join_with_code", { code, onlineMode }),
   quit: () => invoke<void>("quit"),
 };

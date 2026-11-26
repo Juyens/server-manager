@@ -73,6 +73,7 @@ fn main() {
             commands::network_bind,
             commands::network_order,
             commands::network_new_code,
+            commands::network_online,
             commands::join_with_code,
             commands::quit,
         ])

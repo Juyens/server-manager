@@ -95,8 +95,8 @@
       </p>
     {/if}
     <div class="field">
-      <span class="label">Cuentas</span>
-      <span class="soft">{net.network.online_mode ? "Solo premium" : "Premium y no premium"}</span>
+      <label for="online">Solo cuentas premium</label>
+      <input id="online" class="switch" type="checkbox" role="switch" checked={net.network.online_mode} disabled={store.live} onchange={(e) => store.network((p) => api.networkOnline(p, e.currentTarget.checked))} />
     </div>
 
     <div class="row head">
