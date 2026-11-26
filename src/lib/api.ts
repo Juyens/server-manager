@@ -193,6 +193,7 @@ export const api = {
   select: (path: string) => invoke<Settings>("select", { path }),
   addFolder: (path: string, instance: string | null) => invoke<Settings>("add_folder", { path, instance }),
   forget: (path: string) => invoke<Settings>("forget", { path }),
+  openFolder: (path: string) => invoke<void>("open_folder", { path }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   pickJava: () => invoke<string | null>("pick_java"),
   load: () => invoke<Pack>("load"),

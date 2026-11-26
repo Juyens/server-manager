@@ -44,6 +44,7 @@ fn main() {
             commands::select,
             commands::add_folder,
             commands::forget,
+            commands::open_folder,
             commands::pick_folder,
             commands::pick_java,
             commands::load,

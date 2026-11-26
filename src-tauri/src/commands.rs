@@ -210,6 +210,20 @@ pub fn forget(app: State<App>, path: PathBuf) -> Result<Settings> {
     })
 }
 
+/// Show a server's folder in the file explorer. Only folders in the list.
+#[tauri::command(async)]
+pub fn open_folder(app: State<App>, path: PathBuf) -> Result<()> {
+    if app.settings().entry(&path).is_none() || !path.is_dir() {
+        return Err(Error::new(Code::NotAServer, path.display().to_string()));
+    }
+
+    std::process::Command::new("explorer")
+        .arg(&path)
+        .spawn()
+        .map(drop)
+        .map_err(|e| Error::io(&path, &e))
+}
+
 #[tauri::command(async)]
 pub fn pick_folder(handle: AppHandle) -> Option<PathBuf> {
     handle.dialog().file().blocking_pick_folder()?.into_path().ok()

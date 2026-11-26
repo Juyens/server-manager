@@ -50,7 +50,10 @@
     <h2>Este servidor</h2>
     <div class="field">
       <span><span class="label">Carpeta</span><span class="soft mono selectable">{store.path}</span></span>
-      <button disabled={store.live} onclick={() => (store.dialog = "forget")}>Quitar de la lista</button>
+      <span class="row">
+        <button onclick={() => store.run(() => api.openFolder(store.path!))}>Abrir</button>
+        <button disabled={store.live} onclick={() => (store.dialog = "forget")}>Quitar de la lista</button>
+      </span>
     </div>
     {#if store.pack}
       <div class="field">
