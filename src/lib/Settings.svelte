@@ -60,7 +60,7 @@
   {/if}
   <h2>Todos los servidores</h2>
   <div class="field">
-    <label for="memory">Memoria<span class="soft"> (un proxy usa 1 GB como mucho)</span></label>
+    <label for="memory">Memoria <span class="soft">(un proxy usa 1 GB como mucho)</span></label>
     <select id="memory" value={store.settings.memory_mb} onchange={(e) => store.save({ ...store.settings, memory_mb: Number(e.currentTarget.value) })}>
       {#each MEMORY as gb (gb)}<option value={gb * 1024}>{gb} GB</option>{/each}
     </select>

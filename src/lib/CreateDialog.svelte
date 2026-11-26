@@ -139,7 +139,7 @@
       </div>
       {#if network}
         <div class="field">
-          <label for="servers">Servidores<span class="soft"> (separados por coma)</span></label>
+          <label for="servers">Servidores <span class="soft">(separados por coma)</span></label>
           <input id="servers" bind:value={servers} spellcheck="false" autocomplete="off" />
         </div>
       {/if}

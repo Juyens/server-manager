@@ -111,7 +111,7 @@
           <Phase {phase} />
           <span class="grow">
             {#if m.path}<button class="link name" onclick={() => store.open(m.path!)}>{m.name}</button>{:else}<span class="name">{m.name}</span>{/if}
-            {#if m.path}<span class="soft">Esta PC</span>{:else}<span class="soft mono">{m.address}</span>{/if}
+            {#if m.path}<span class="soft">Esta PC</span>{:else}<span class="soft mono">{m.address.replace(/:\d+$/, "")}</span>{/if}
           </span>
           <button class="icon quiet" class:on={isFirst} aria-pressed={isFirst} aria-label="Entrar primero a {m.name}" title={isFirst ? "Aquí entran los jugadores" : "Que los jugadores entren aquí"} onclick={() => first(m.name)}>
             <Star size={16} aria-hidden="true" />

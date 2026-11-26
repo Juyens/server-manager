@@ -132,7 +132,7 @@
         </label>
       {:else if way === "remote"}
         <div class="field">
-          <label for="address">Dirección<span class="soft"> (IP:puerto)</span></label>
+          <label for="address">Dirección <span class="soft">(IP:puerto)</span></label>
           <input id="address" class="mono" bind:value={address} placeholder="192.168.1.20:25566" spellcheck="false" autocomplete="off" />
         </div>
         <div class="field">
