@@ -40,6 +40,7 @@ fn main() {
             commands::library_list,
             commands::save_settings,
             commands::set_instance,
+            commands::set_memory,
             commands::select,
             commands::add_folder,
             commands::forget,

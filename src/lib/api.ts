@@ -103,6 +103,8 @@ export type Applied = { kind: "done"; tried: boolean } | { kind: "failed"; cause
 export interface Entry {
   path: string;
   instance: string | null;
+  /** Its own memory, or none to take the one for all. */
+  memory_mb: number | null;
 }
 
 export interface Settings {
@@ -187,6 +189,7 @@ export const api = {
   library: () => invoke<Item[]>("library_list"),
   saveSettings: (s: { memoryMb: number; java: string | null; beta: boolean }) => invoke<Settings>("save_settings", s),
   setInstance: (instance: string | null) => invoke<Settings>("set_instance", { instance }),
+  setMemory: (path: string, memoryMb: number | null) => invoke<Settings>("set_memory", { path, memoryMb }),
   select: (path: string) => invoke<Settings>("select", { path }),
   addFolder: (path: string, instance: string | null) => invoke<Settings>("add_folder", { path, instance }),
   forget: (path: string) => invoke<Settings>("forget", { path }),

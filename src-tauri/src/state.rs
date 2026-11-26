@@ -147,10 +147,11 @@ impl App {
         let settings = self.settings();
         let java = java::find(settings.java.as_deref(), java::required(&roots.server, info))?;
         // A proxy holds no world and needs little memory.
-        let memory_mb = if info.platform.proxy() {
-            settings.memory_mb.min(1024)
-        } else {
-            settings.memory_mb
+        let own = settings.entry(&roots.server).and_then(|e| e.memory_mb);
+        let memory_mb = match own {
+            Some(mb) => mb,
+            None if info.platform.proxy() => settings.memory_mb.min(1024),
+            None => settings.memory_mb,
         };
 
         Ok(Launch {

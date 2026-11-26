@@ -16,6 +16,9 @@ pub struct Entry {
     pub path: PathBuf,
     #[serde(default)]
     pub instance: Option<PathBuf>,
+    /// Its own memory, when it should not take what the others do.
+    #[serde(default)]
+    pub memory_mb: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,7 +61,11 @@ impl Settings {
         if let Some(path) = settings.server.take() {
             let instance = settings.instance.take();
             settings.current.get_or_insert(path.clone());
-            settings.servers.push(Entry { path, instance });
+            settings.servers.push(Entry {
+                path,
+                instance,
+                memory_mb: None,
+            });
         }
 
         settings
@@ -117,6 +124,7 @@ mod tests {
             servers: vec![Entry {
                 path: "a".into(),
                 instance: None,
+                memory_mb: None,
             }],
             ..Settings::default()
         };

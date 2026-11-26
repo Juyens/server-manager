@@ -6,6 +6,17 @@
   const MEMORY = [2, 3, 4, 6, 8, 10, 12, 16];
   const OTHER = "?";
 
+  const own = $derived(store.settings.servers.find((e) => e.path === store.path)?.memory_mb ?? null);
+  // A proxy holds no world, so it takes little unless told otherwise.
+  const shared = $derived(store.proxy ? Math.min(store.settings.memory_mb, 1024) : store.settings.memory_mb);
+  const gb = (mb: number) => `${mb / 1024} GB`.replace(".", ",");
+
+  async function memory(e: Event & { currentTarget: HTMLSelectElement }) {
+    const path = store.path;
+    const value = e.currentTarget.value;
+    if (path) await store.run(async () => void (store.settings = await api.setMemory(path, value ? Number(value) : null)));
+  }
+
   const instances = $derived(store.instance && !store.instances.includes(store.instance) ? [...store.instances, store.instance] : store.instances);
 
   async function instance(e: Event & { currentTarget: HTMLSelectElement }) {
@@ -41,6 +52,15 @@
       <span><span class="label">Carpeta</span><span class="soft mono selectable">{store.path}</span></span>
       <button disabled={store.live} onclick={() => (store.dialog = "forget")}>Quitar de la lista</button>
     </div>
+    {#if store.pack}
+      <div class="field">
+        <label for="own-memory">Memoria</label>
+        <select id="own-memory" value={own ?? ""} onchange={memory}>
+          <option value="">{store.proxy ? "Automática" : "Como todos"} ({gb(shared)})</option>
+          {#each [1, ...MEMORY] as n (n)}<option value={n * 1024}>{n} GB</option>{/each}
+        </select>
+      </div>
+    {/if}
     {#if store.pack && !store.proxy}
       <div class="field">
         <label for="port">Puerto</label>
@@ -60,7 +80,7 @@
   {/if}
   <h2>Todos los servidores</h2>
   <div class="field">
-    <label for="memory">Memoria <span class="soft">(un proxy usa 1 GB como mucho)</span></label>
+    <label for="memory">Memoria</label>
     <select id="memory" value={store.settings.memory_mb} onchange={(e) => store.save({ ...store.settings, memory_mb: Number(e.currentTarget.value) })}>
       {#each MEMORY as gb (gb)}<option value={gb * 1024}>{gb} GB</option>{/each}
     </select>

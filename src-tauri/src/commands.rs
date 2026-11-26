@@ -169,6 +169,16 @@ pub fn set_instance(app: State<App>, instance: Option<PathBuf>) -> Result<Settin
     })
 }
 
+/// Memory for one server, or none to take the one for all.
+#[tauri::command(async)]
+pub fn set_memory(app: State<App>, path: PathBuf, memory_mb: Option<u32>) -> Result<Settings> {
+    app.edit(|s| {
+        if let Some(entry) = s.servers.iter_mut().find(|e| e.path == path) {
+            entry.memory_mb = memory_mb.map(|mb| mb.clamp(512, 65536));
+        }
+    })
+}
+
 /// Open another server in the window.
 #[tauri::command(async)]
 pub fn select(app: State<App>, path: PathBuf) -> Result<Settings> {
@@ -792,6 +802,7 @@ fn register(app: &App, path: &Path, instance: Option<PathBuf>) -> Result<()> {
             None => s.servers.push(Entry {
                 path: path.to_path_buf(),
                 instance,
+                memory_mb: None,
             }),
         }
 
