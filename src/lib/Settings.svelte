@@ -1,7 +1,10 @@
 <script lang="ts">
   import { api } from "./api";
   import { store } from "./state.svelte";
+  import { applyTheme, savedTheme, type Theme } from "./theme";
   import { last } from "./words";
+
+  let theme = $state<Theme>(savedTheme());
 
   const MEMORY = [2, 3, 4, 6, 8, 10, 12, 16];
   const OTHER = "?";
@@ -94,6 +97,14 @@
       <option value="">Automático</option>
       {#if store.settings.java}<option value={store.settings.java}>{store.settings.java}</option>{/if}
       <option value={OTHER}>Elegir otro…</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="theme">Tema</label>
+    <select id="theme" bind:value={theme} onchange={() => applyTheme(theme)}>
+      <option value="auto">Como Windows</option>
+      <option value="light">Claro</option>
+      <option value="dark">Oscuro</option>
     </select>
   </div>
   <div class="field">

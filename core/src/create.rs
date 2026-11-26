@@ -158,7 +158,7 @@ pub fn create(
     if plan.eula {
         util::write_fresh(
             &folder.join("eula.txt"),
-            b"# Agreed in Server Mod Manager. https://aka.ms/MinecraftEULA\neula=true\n",
+            b"# Agreed in All Shall Align. https://aka.ms/MinecraftEULA\neula=true\n",
         )?;
     }
 

@@ -12,7 +12,7 @@ use crate::util;
 
 const API: &str = "https://api.modrinth.com/v2";
 const CDN: &str = "https://cdn.modrinth.com/";
-const AGENT: &str = concat!("server-mod-manager/", env!("CARGO_PKG_VERSION"));
+const AGENT: &str = concat!("all-shall-align/", env!("CARGO_PKG_VERSION"));
 const HANGAR: &str = "https://hangar.papermc.io/api/v1";
 const HANGAR_CDN: &str = "https://hangarcdn.papermc.io/";
 /// Ids of projects from Hangar start with this; Modrinth ids never do.

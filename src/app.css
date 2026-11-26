@@ -1,32 +1,64 @@
+/* Dark unless the window says light; theme.ts decides which. */
 :root {
   color-scheme: dark;
-  --bg: #14181f;
-  --bar: #1c222c;
-  --rail: #0f131a;
-  --list: #181d26;
-  --control: #222936;
-  --field: #10141b;
-  --pop: #1e2530;
-  --hover: #262e3b;
-  --selected: #263f63;
-  --line: #2a3240;
-  --line-strong: #55627a;
-  --text: #eef2f8;
-  --soft: #a9b5c8;
-  --accent: #6cb0ff;
-  --accent-hover: #8fc4ff;
-  --on-accent: #06213f;
-  --accent-text: #8fc4ff;
+  --bg: #0e0f13;
+  --bar: #15161c;
+  --rail: #0a0b0e;
+  --list: #121319;
+  --control: #1c1d25;
+  --field: #0a0b0f;
+  --pop: #17181f;
+  --hover: #1f2029;
+  --selected: #2a2550;
+  --line: #24262f;
+  --line-strong: #464a5c;
+  --text: #e8e9f0;
+  --soft: #9a9daf;
+  --accent: #9d8cff;
+  --accent-hover: #b3a6ff;
+  --on-accent: #160f3d;
+  --accent-text: #b3a6ff;
   --ok: #7fd99a;
   --warn: #f3c76d;
   --bad: #ff9d94;
-  --bad-bg: #45201f;
+  --bad-bg: #44201f;
   --bad-text: #ffd6d2;
   --stop: #c92f25;
   --stop-hover: #b3261d;
   --on-stop: #fff;
-  --console: #0c0f14;
-  --console-text: #dfe6f1;
+  --console: #08090c;
+  --console-text: #dfe1ea;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f7f7fa;
+  --bar: #efeff4;
+  --rail: #ececf1;
+  --list: #f1f1f5;
+  --control: #ffffff;
+  --field: #ffffff;
+  --pop: #ffffff;
+  --hover: #e6e6ee;
+  --selected: #e6e1ff;
+  --line: #dcdde5;
+  --line-strong: #a9acbb;
+  --text: #17181e;
+  --soft: #565a6c;
+  --accent: #5a45d6;
+  --accent-hover: #4a36c2;
+  --on-accent: #ffffff;
+  --accent-text: #4a36c2;
+  --ok: #1f8a46;
+  --warn: #8a5a00;
+  --bad: #b42318;
+  --bad-bg: #fde8e6;
+  --bad-text: #8a1c12;
+  --stop: #c92f25;
+  --stop-hover: #b3261d;
+  --on-stop: #fff;
+  --console: #ffffff;
+  --console-text: #1c1d24;
 }
 
 * { box-sizing: border-box; }
