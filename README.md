@@ -11,7 +11,7 @@ Manage Minecraft servers, their mods or plugins, and Velocity networks from one 
 - Create a network: a Velocity proxy with Paper servers behind it, already linked with modern forwarding.
 - Manage a network: add servers (new, from a folder, or on another PC), take them out, change ports, choose where players land, start and stop everything at once.
 - Join a server on another PC to a network with the network's code.
-- Start any server and use its console. Export a `.mrpack` with what players need.
+- Start any server and use its console, with memory of its own when several run at once. Export a `.mrpack` with what players need.
 
 The interface is in Spanish.
 
