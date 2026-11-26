@@ -1,0 +1,265 @@
+//! Running the server: the real one and the copy used for trials.
+
+use std::fs;
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use crate::error::{At, Code, Error, Result};
+
+/// What the server prints once it accepts players.
+pub const READY: &str = "Done (";
+
+const STOP: &str = "stop";
+
+const SCRIPTS: [&str; 5] = ["start.bat", "start.cmd", "run.bat", "start.sh", "run.sh"];
+
+#[derive(Debug, Clone)]
+pub struct Launch {
+    pub java: PathBuf,
+    pub folder: PathBuf,
+    pub launcher: String,
+    pub memory_mb: u32,
+    pub flags: Vec<String>,
+}
+
+impl Launch {
+    fn command(&self) -> Command {
+        let mut command = Command::new(&self.java);
+        command
+            .arg(format!("-Xms{}M", self.memory_mb))
+            .arg(format!("-Xmx{}M", self.memory_mb))
+            .args(&self.flags)
+            .args(["-Dstdout.encoding=UTF-8", "-Dstderr.encoding=UTF-8"])
+            .args(["-jar", &self.launcher, "nogui"])
+            .current_dir(&self.folder)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        hide_window(&mut command);
+
+        command
+    }
+}
+
+/// A server that is running.
+pub struct Running {
+    child: Arc<Mutex<Child>>,
+    stdin: ChildStdin,
+    readers: Vec<JoinHandle<()>>,
+}
+
+impl Running {
+    /// Start it, handing over every line it prints.
+    pub fn start(launch: &Launch, on_line: impl Fn(&str) + Send + Sync + 'static) -> Result<Self> {
+        let mut child = launch.command().spawn().at(&launch.java)?;
+        let stdin = child.stdin.take().expect("stdin is piped");
+        let stdout = child.stdout.take().expect("stdout is piped");
+        let stderr = child.stderr.take().expect("stderr is piped");
+        let on_line = Arc::new(on_line);
+        let readers = vec![read_lines(stdout, Arc::clone(&on_line)), read_lines(stderr, on_line)];
+
+        Ok(Self {
+            child: Arc::new(Mutex::new(child)),
+            stdin,
+            readers,
+        })
+    }
+
+    pub fn send(&mut self, command: &str) -> Result<()> {
+        // One command per call: a line break would smuggle in a second one.
+        let line = command.replace(['\r', '\n'], " ");
+
+        writeln!(self.stdin, "{line}")
+            .and_then(|()| self.stdin.flush())
+            .map_err(|e| Error::new(Code::Io, e.to_string()))
+    }
+
+    pub fn stop(&mut self) -> Result<()> {
+        self.send(STOP)
+    }
+
+    /// The exit code once it has ended.
+    pub fn exited(&self) -> Option<i32> {
+        let mut child = self.child.lock().ok()?;
+
+        child.try_wait().ok()?.map(|s| s.code().unwrap_or(-1))
+    }
+
+    pub fn kill(&self) {
+        if let Ok(mut child) = self.child.lock() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+
+    /// Wait for the end, forcing it when it takes too long.
+    pub fn finish(mut self, patience: Duration) -> i32 {
+        let deadline = Instant::now() + patience;
+
+        let code = loop {
+            if let Some(code) = self.exited() {
+                break code;
+            }
+
+            if Instant::now() > deadline {
+                self.kill();
+                break -1;
+            }
+
+            std::thread::sleep(Duration::from_millis(50));
+        };
+
+        for reader in self.readers.drain(..) {
+            let _ = reader.join();
+        }
+
+        code
+    }
+}
+
+fn read_lines(
+    source: impl std::io::Read + Send + 'static,
+    on_line: Arc<impl Fn(&str) + Send + Sync + 'static>,
+) -> JoinHandle<()> {
+    std::thread::spawn(move || {
+        let mut source = BufReader::new(source);
+        let mut line = Vec::new();
+
+        // By bytes, because a mod may print something that is not UTF-8 and
+        // that should not end the console.
+        while matches!(source.read_until(b'\n', &mut line), Ok(n) if n > 0) {
+            on_line(String::from_utf8_lossy(&line).trim_end());
+            line.clear();
+        }
+    })
+}
+
+pub fn hide_window(command: &mut Command) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        command.creation_flags(CREATE_NO_WINDOW);
+    }
+
+    #[cfg(not(windows))]
+    let _ = command;
+}
+
+/// Whether something else already has this server's world open.
+pub fn world_in_use(folder: &Path) -> bool {
+    let world = property(folder, "level-name").unwrap_or_else(|| "world".into());
+    let lock = folder.join(world).join("session.lock");
+
+    // The game holds a lock on this file for as long as it runs.
+    matches!(fs::read(lock), Err(e) if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)))
+}
+
+pub fn property(folder: &Path, key: &str) -> Option<String> {
+    let text = fs::read_to_string(folder.join("server.properties")).ok()?;
+
+    text.lines()
+        .find_map(|l| l.trim().strip_prefix(key)?.trim_start().strip_prefix('='))
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+/// The jar an existing launcher script runs.
+pub fn script_jar(folder: &Path) -> Option<String> {
+    SCRIPTS.iter().find_map(|name| {
+        let text = fs::read_to_string(folder.join(name)).ok()?;
+        let mut words = text.split_whitespace();
+        words.find(|w| *w == "-jar")?;
+
+        words.next().map(|w| w.trim_matches('"').to_owned())
+    })
+}
+
+/// Agree to the Minecraft EULA. Only ever called once the user has said yes.
+pub fn accept_eula(folder: &Path) -> Result<()> {
+    let path = folder.join("eula.txt");
+    let text = fs::read_to_string(&path).unwrap_or_default();
+    let mut lines: Vec<&str> = text.lines().filter(|l| !l.trim().starts_with("eula=")).collect();
+    lines.push("eula=true");
+
+    crate::util::write_fresh(&path, (lines.join("\n") + "\n").as_bytes())
+}
+
+/// The JVM flags an existing launcher script uses, so tuning is not lost.
+/// Memory is left out: the app has its own setting.
+pub fn script_flags(folder: &Path) -> Vec<String> {
+    for name in SCRIPTS {
+        let Ok(text) = fs::read_to_string(folder.join(name)) else {
+            continue;
+        };
+        let flags: Vec<String> = text
+            .split_whitespace()
+            .filter(|t| t.starts_with("-XX:") || t.starts_with("-D"))
+            .filter(|t| !t.contains(['%', '$', '"', '&', '|', '<', '>']))
+            .map(str::to_owned)
+            .collect();
+
+        if !flags.is_empty() {
+            return flags;
+        }
+    }
+
+    Vec::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn flags_come_from_the_script_without_its_memory() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("start.bat"),
+            "@echo off\r\n\"%JAVA%\" ^\r\n -Xms4G -Xmx4G ^\r\n -XX:+UseG1GC -Duser.language=es -Dx=%Y% ^\r\n -jar server.jar nogui\r\n",
+        )
+        .unwrap();
+
+        assert_eq!(script_flags(dir.path()), ["-XX:+UseG1GC", "-Duser.language=es"]);
+    }
+
+    #[test]
+    fn agreeing_to_the_eula_keeps_its_comments() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("eula.txt"), "#By changing\neula=false\n").unwrap();
+
+        accept_eula(dir.path()).unwrap();
+
+        assert_eq!(
+            fs::read_to_string(dir.path().join("eula.txt")).unwrap(),
+            "#By changing\neula=true\n"
+        );
+    }
+
+    #[test]
+    fn properties_are_read_by_exact_key() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("server.properties"),
+            "level-name-x=a\nlevel-name=mundo\nmotd=\n",
+        )
+        .unwrap();
+
+        assert_eq!(property(dir.path(), "level-name").as_deref(), Some("mundo"));
+        assert_eq!(property(dir.path(), "motd"), None);
+    }
+
+    #[test]
+    fn an_idle_world_is_not_in_use() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir(dir.path().join("world")).unwrap();
+        fs::write(dir.path().join("world/session.lock"), "x").unwrap();
+
+        assert!(!world_in_use(dir.path()));
+    }
+}

@@ -1,0 +1,89 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+
+  import AddDialog from "./lib/AddDialog.svelte";
+  import ApplyBar from "./lib/ApplyBar.svelte";
+  import Confirm from "./lib/Confirm.svelte";
+  import Console from "./lib/Console.svelte";
+  import ModList from "./lib/ModList.svelte";
+  import ModSheet from "./lib/ModSheet.svelte";
+  import Rail from "./lib/Rail.svelte";
+  import SettingsView from "./lib/Settings.svelte";
+  import Setup from "./lib/Setup.svelte";
+  import { api } from "./lib/api";
+  import { store } from "./lib/state.svelte";
+  import { plural } from "./lib/words";
+
+  onMount(() => void store.start());
+
+  const players = $derived(plural(store.status.players.length, "jugador conectado", "jugadores conectados"));
+</script>
+
+{#if store.ready && !store.pack}
+  <Setup />
+{:else if store.ready}
+  <div class="app">
+    <Rail />
+    <div class="body" class:mail={store.view === "mods"}>
+      {#if store.view === "mods"}
+        <ModList />
+        <ModSheet />
+      {:else if store.view === "console"}
+        <Console />
+      {:else}
+        <SettingsView />
+      {/if}
+    </div>
+    <ApplyBar />
+  </div>
+{/if}
+
+{#if store.dialog === "add"}
+  <AddDialog />
+{:else if store.dialog === "stop"}
+  <Confirm title={`Hay ${players}`} text="El mundo se guarda antes de apagar." no="Dejarlo encendido" yes="Apagar y desconectar" onyes={() => store.stopServer()} />
+{:else if store.dialog === "apply"}
+  <Confirm title={`Hay ${players}`} text="Para cambiar mods hay que apagar el servidor." no="Ahora no" yes="Apagar y aplicar" onyes={() => store.apply()} />
+{:else if store.dialog === "close"}
+  <Confirm
+    title={store.step !== null ? "Se están aplicando cambios" : "El servidor está encendido"}
+    text={store.step !== null ? "Si cierras ahora se cancelan y no se cambia nada." : "El mundo se guarda antes de cerrar."}
+    no="Seguir aquí"
+    yes={store.step !== null ? "Cancelar y cerrar" : "Apagar y cerrar"}
+    onyes={() => void store.run(() => api.quit())}
+  />
+{/if}
+
+{#if store.toast}
+  <div class="toast" role="status">
+    <span>{store.toast.text}</span>
+    {#if store.toast.undo}
+      <button onclick={() => store.undo()}>Deshacer</button>
+    {/if}
+  </div>
+{/if}
+
+<style>
+  .app { height: 100%; display: grid; grid-template-columns: 76px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .body { min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+  .body.mail { grid-template-columns: 300px minmax(0, 1fr); }
+  .toast {
+    position: fixed;
+    left: 50%;
+    bottom: 72px;
+    transform: translateX(-50%);
+    max-width: calc(100vw - 32px);
+    min-height: 46px;
+    padding: 6px 16px;
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    background: var(--text);
+    color: var(--bg);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.35);
+    z-index: 9;
+  }
+  .toast button { background: transparent; color: inherit; border-color: currentColor; margin-right: -8px; }
+  .toast button:hover { background: rgb(0 0 0 / 0.1); }
+</style>

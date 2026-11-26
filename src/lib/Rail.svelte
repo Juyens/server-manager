@@ -1,0 +1,39 @@
+<script lang="ts">
+  import { Play, Puzzle, Settings2, Square, Terminal } from "@lucide/svelte";
+
+  import { store, type View } from "./state.svelte";
+
+  const ITEMS: [View, typeof Puzzle, string][] = [
+    ["mods", Puzzle, "Mods"],
+    ["console", Terminal, "Consola"],
+    ["settings", Settings2, "Ajustes"],
+  ];
+</script>
+
+<nav aria-label="Secciones">
+  {#each ITEMS as [view, Icon, label] (view)}
+    <button aria-current={store.view === view ? "page" : undefined} onclick={() => (store.view = view)}>
+      <Icon size={20} strokeWidth={1.75} aria-hidden="true" />{label}
+    </button>
+  {/each}
+  {#if store.live}
+    <button class="power stop" disabled={store.status.phase === "stopping"} onclick={() => store.stopServer()}>
+      <Square size={20} strokeWidth={1.75} aria-hidden="true" />
+      {store.status.phase === "starting" ? "Cancelar" : "Apagar"}
+    </button>
+  {:else}
+    <button class="power" class:primary={store.count === 0 && store.step === null} onclick={() => store.startServer()}>
+      <Play size={20} strokeWidth={1.75} aria-hidden="true" />Iniciar
+    </button>
+  {/if}
+</nav>
+
+<style>
+  nav { grid-row: 1 / span 2; background: var(--rail); border-right: 1px solid var(--line); display: flex; flex-direction: column; gap: 4px; padding: 12px 8px; }
+  button { border: 0; flex-direction: column; gap: 3px; font-size: 12px; padding: 8px 2px; min-height: 52px; }
+  button:not(.primary, .stop) { background: transparent; color: var(--soft); }
+  button:not(.primary, .stop):hover { background: var(--hover); color: var(--text); }
+  button[aria-current] { background: var(--selected) !important; color: var(--text) !important; }
+  button:disabled { cursor: progress; background: var(--bad-bg); }
+  .power { margin-top: auto; }
+</style>
