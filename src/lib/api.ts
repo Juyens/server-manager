@@ -51,6 +51,8 @@ export interface Online {
   updates: Record<string, Update>;
   both: string[];
   projects: Record<string, string>;
+  /** Pictures from the project pages, for jars without their own. */
+  icons: Record<string, string>;
 }
 
 export interface Field {

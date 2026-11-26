@@ -400,6 +400,35 @@ impl Modrinth {
             .collect())
     }
 
+    /// The picture of each project that has one, for jars without their own.
+    /// Pictures are a nicety, so a project that cannot be asked is skipped.
+    pub fn pictures(&self, projects: &[&String]) -> HashMap<String, String> {
+        let (hangar, modrinth): (Vec<&String>, Vec<&String>) = projects.iter().partition(|p| p.starts_with(FROM_HANGAR));
+        let mut found = HashMap::new();
+
+        if !modrinth.is_empty()
+            && let Ok(list) = self.get(&format!("/projects?ids={}", encode(&json!(modrinth).to_string())))
+        {
+            for p in list.as_array().into_iter().flatten() {
+                if let (Some(id), Some(icon)) = (string(p, "id"), string(p, "icon_url").filter(|u| u.starts_with(CDN))) {
+                    found.insert(id, icon);
+                }
+            }
+        }
+
+        for project in hangar {
+            let slug = &project[FROM_HANGAR.len()..];
+
+            if let Ok(p) = self.fetch.json(&format!("{HANGAR}/projects/{}", encode(slug)), None)
+                && let Some(icon) = string(&p, "avatarUrl").filter(|u| u.starts_with(HANGAR_CDN))
+            {
+                found.insert(project.clone(), icon);
+            }
+        }
+
+        found
+    }
+
     pub fn version(&self, id: &str) -> Result<Version> {
         if let Some(rest) = id.strip_prefix(FROM_HANGAR) {
             let (slug, rest) = rest.split_once('@').ok_or_else(|| Error::new(Code::Stale, id))?;

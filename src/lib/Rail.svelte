@@ -3,12 +3,14 @@
 
   import { store, type View } from "./state.svelte";
 
+  // Forge and NeoForge need a proxy mod of their own, which the app does not set up.
+  const linkable = $derived(store.pack?.info.platform !== "forge" && store.pack?.info.platform !== "neo_forge");
   const items = $derived<[View, typeof Puzzle, string][]>(
     store.pack
       ? [
           ["servers", LayoutList, "Servidores"],
           ["mods", Puzzle, store.plugins ? "Plugins" : "Mods"],
-          ["network", Network, "Network"],
+          ...(linkable ? [["network", Network, "Network"] as [View, typeof Puzzle, string]] : []),
           ["console", Terminal, "Consola"],
           ["settings", Settings2, "Ajustes"],
         ]

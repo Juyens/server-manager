@@ -49,7 +49,7 @@ export interface FileEdit {
 export type Dialog = "add" | "stop" | "apply" | "close" | "create-server" | "create-network" | "member" | "forget" | null;
 
 const LOG_LIMIT = 2000;
-const NOTHING: Online = { updates: {}, both: [], projects: {} };
+const NOTHING: Online = { updates: {}, both: [], projects: {}, icons: {} };
 const STOPPED: Status = { phase: "stopped", players: [], cause: null };
 
 export const fileKey = (at: ConfigRef) => `${at.root}:${at.file}`;
@@ -162,6 +162,11 @@ class Store {
     // Unapplied changes stay when it is the same server.
     if (path === this.path && this.pack && !again) {
       this.view = view;
+      return;
+    }
+
+    if (path !== this.path && this.count > 0) {
+      this.say("Aplica o descarta los cambios de este servidor antes de abrir otro.");
       return;
     }
 

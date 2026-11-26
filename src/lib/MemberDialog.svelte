@@ -14,7 +14,8 @@
     ["existing", "De una carpeta"],
     ["remote", "En otra PC"],
   ];
-  const KINDS: Platform[] = ["paper", "purpur", "folia", "fabric"];
+  // A new Fabric server would still lack the FabricProxy-Lite mod to be let in.
+  const KINDS: Platform[] = ["paper", "purpur", "folia"];
   const NAME = /^[A-Za-z0-9_-]{1,32}$/;
   const ADDRESS = /^[^\s:]+:\d{1,5}$/;
 

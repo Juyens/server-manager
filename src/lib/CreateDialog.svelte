@@ -88,9 +88,11 @@
       const settings = network
         ? await api.createNetwork({ parent, name, minecraft, port, servers: names, online_mode: online, eula })
         : await api.createServer({ platform, minecraft, folder: `${parent}\\${name}`, port, online_mode: online, eula });
+      // Closing takes this dialog away, and its props with it.
+      const made = network;
       store.dialog = null;
-      await store.settled(settings, network ? "network" : "mods");
-      store.say(network ? "Network creada." : "Servidor creado.");
+      await store.settled(settings, made ? "network" : "mods");
+      store.say(made ? "Network creada." : "Servidor creado.");
     } catch (err) {
       error = failure(err);
     } finally {

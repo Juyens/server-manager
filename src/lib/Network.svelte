@@ -10,7 +10,6 @@
   const port = $derived(Number(net?.network.bind.split(":").at(-1)) || 25565);
   const live = (path: string | null, phase: State) => (path ? (store.statuses[path]?.phase ?? phase) : phase);
   const home = $derived(store.item?.proxy ?? null);
-  const canJoin = $derived(["paper", "purpur", "folia", "fabric"].includes(store.pack?.info.platform ?? ""));
 
   let code = $state("");
   let premium = $state(true);
@@ -116,7 +115,7 @@
     {#if home}
       <p class="lead">Este servidor está detrás de la network <strong>{last(home.replace(/[\\/]proxy[\\/]?$/, ""))}</strong>.</p>
       <button onclick={() => store.open(home, "network")}>Abrir la network</button>
-    {:else if canJoin}
+    {:else}
       <form onsubmit={join}>
         <p class="lead soft">Para unir este servidor a una network de otra PC, pega el código que muestra esa network.</p>
         <div class="field">
@@ -132,8 +131,6 @@
         {/if}
         <button class="primary" disabled={code.trim().length < 8 || store.live}>Unir</button>
       </form>
-    {:else}
-      <p class="lead soft">Forge y NeoForge necesitan un mod de proxy aparte para estar en una network.</p>
     {/if}
   {/if}
 </main>

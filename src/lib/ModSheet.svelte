@@ -56,7 +56,7 @@
     {#key m.id}
       <div class="sheet">
         <header>
-          <Pic src={store.icons[m.id]} size={48} />
+          <Pic src={store.icons[m.id] ?? store.online.icons[m.id]} size={48} />
           <h1 class="grow">{m.name}</h1>
           <div class="acts">
             {#if pending}
@@ -88,9 +88,12 @@
           </p>
         {/if}
 
-        <div class="facts">
+        <div class="facts" class:single={store.plugins}>
           <dl>
-            {#if !store.plugins}
+            {#if store.plugins}
+              <dt>Versión</dt>
+              <dd class="num selectable">{m.server?.version || m.server?.file}</dd>
+            {:else}
               <dt><label for="side">Va en</label></dt>
               <dd>
                 <select id="side" value={side} disabled={!store.instance || (pending && pending.kind !== "side")} onchange={(e) => move(m, e.currentTarget.value as Side)}>
@@ -107,10 +110,12 @@
               <dd>{#each usedBy as x, i (x.id)}<button class="link" onclick={() => store.select(x.id)}>{x.name}</button>{i < usedBy.length - 1 ? ", " : ""}{/each}</dd>
             {/if}
           </dl>
-          <div>
-            {@render version(m, "server", store.plugins ? "Versión" : "Servidor")}
-            {#if store.instance}{@render version(m, "instance", "Instancia")}{/if}
-          </div>
+          {#if !store.plugins}
+            <div>
+              {@render version(m, "server", "Servidor")}
+              {#if store.instance}{@render version(m, "instance", "Instancia")}{/if}
+            </div>
+          {/if}
         </div>
 
         {#if m.configs.length > 0}
@@ -137,5 +142,6 @@
   select:disabled { color: var(--soft); }
   .version { display: flex; gap: 8px; align-items: center; min-height: 34px; overflow-wrap: anywhere; }
   .version .soft { width: 66px; flex: none; }
+  .facts.single { grid-template-columns: minmax(0, 1fr); }
   @media (max-width: 900px) { .facts { grid-template-columns: minmax(0, 1fr); } }
 </style>

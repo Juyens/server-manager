@@ -41,7 +41,7 @@
 {#snippet item(m: Mod)}
   {@const s = mark(m)}
   <button class="item" class:on={store.selected === m.id} data-mod={m.id} aria-pressed={store.selected === m.id} onclick={() => store.select(m.id)} onkeydown={(e) => move(e, m)}>
-    <Pic src={store.icons[m.id]} />
+    <Pic src={store.icons[m.id] ?? store.online.icons[m.id]} />
     <span class="name">{m.name}</span>
     {#if s}
       <span class="mark {s.tone}" title={s.text}><s.Icon size={16} strokeWidth={1.75} aria-hidden="true" /><span class="hidden">{s.text}</span></span>
@@ -51,7 +51,7 @@
 
 <section aria-label={store.plugins ? "Plugins" : "Mods"}>
   <header>
-    <h2 class="name">{store.item?.name ?? store.pack?.info.name}</h2>
+    <h2 class="name">{store.proxy ? "Proxy" : (store.item?.name ?? store.pack?.info.name)}</h2>
     <span class="soft">{describe(store.pack?.info ?? null)}{store.item?.port ? ` · puerto ${store.item.port}` : ""}</span>
   </header>
   <div class="tools">

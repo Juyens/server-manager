@@ -62,6 +62,8 @@ pub struct Online {
     both: Vec<String>,
     /// Project of each mod, to tell what is already installed.
     projects: BTreeMap<String, String>,
+    /// Pictures of the projects, by mod.
+    icons: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -230,6 +232,7 @@ pub fn online(app: State<App>) -> Result<Online> {
             .map(|(_, id)| id.clone())
             .collect(),
         projects: BTreeMap::new(),
+        icons: BTreeMap::new(),
     };
     let sources = Sources::load(&roots.server);
 
@@ -252,6 +255,11 @@ pub fn online(app: State<App>) -> Result<Online> {
         }
     }
 
+    let pictures = app.modrinth.pictures(&projects.keys().collect::<Vec<_>>());
+    online.icons = projects
+        .iter()
+        .filter_map(|(project, id)| Some((id.clone(), pictures.get(project)?.clone())))
+        .collect();
     online.projects = projects;
 
     Ok(online)
