@@ -7,7 +7,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::config::{self, ConfigRef, Edit};
 use crate::error::{Code, Error, Result};
-use crate::modrinth::{Known, Modrinth, Version};
+use crate::modrinth::{FROM_HANGAR, Known, Modrinth, Target, Version};
+use crate::sources::{self, Record, Sources};
 use crate::pack::{Mod, Pack, Root, Roots, Side, jar_path};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -42,7 +43,13 @@ pub enum Change {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Op {
-    Put { root: Root, rel: String, source: PathBuf },
+    Put {
+        root: Root,
+        rel: String,
+        source: PathBuf,
+        /// Where it came from, when only a record can tell later.
+        origin: Option<Record>,
+    },
     Delete { root: Root, rel: String },
     Write { root: Root, rel: String, bytes: Vec<u8> },
 }
@@ -108,7 +115,38 @@ impl Planner<'_> {
             }
         }
 
-        settle(ops)
+        let mut ops = settle(ops)?;
+        self.record(&mut ops);
+
+        Ok(ops)
+    }
+
+    /// Keep the record of Hangar jars in step with the jars themselves.
+    fn record(&self, ops: &mut Vec<Op>) {
+        let before = Sources::load(&self.roots.server);
+        let mut after = before.clone();
+
+        for op in ops.iter().filter(|o| o.root() == Root::Server) {
+            let file = op.rel().rsplit('/').next().unwrap_or_default().to_owned();
+
+            match op {
+                Op::Delete { .. } => {
+                    after.0.remove(&file);
+                }
+                Op::Put { origin: Some(r), .. } => {
+                    after.0.insert(file, r.clone());
+                }
+                _ => {}
+            }
+        }
+
+        if after != before {
+            ops.push(Op::Write {
+                root: Root::Server,
+                rel: sources::FILE.to_owned(),
+                bytes: after.bytes(),
+            });
+        }
     }
 
     fn replace(&self, m: &Mod, v: &Version, ops: &mut Vec<Op>) -> Result<()> {
@@ -117,7 +155,7 @@ impl Planner<'_> {
         for root in [Root::Server, Root::Instance] {
             if m.placed(root).is_some() {
                 delete(self.roots, m, root, ops);
-                put(self.roots, root, &source, ops);
+                put(self.roots, root, &source, Some(v), ops);
             }
         }
 
@@ -133,7 +171,7 @@ impl Planner<'_> {
         };
 
         delete(self.roots, m, other, ops);
-        put(self.roots, other, &source, ops);
+        put(self.roots, other, &source, None, ops);
 
         Ok(())
     }
@@ -144,7 +182,7 @@ impl Planner<'_> {
 
         for root in [Root::Server, Root::Instance] {
             match (side.has(root), m.placed(root).is_some()) {
-                (true, false) => put(self.roots, root, &source, ops),
+                (true, false) => put(self.roots, root, &source, None, ops),
                 (false, true) => delete(self.roots, m, root, ops),
                 _ => {}
             }
@@ -163,7 +201,7 @@ impl Planner<'_> {
     ) -> Result<()> {
         let v = match version {
             Some(id) => self.modrinth.version(id)?,
-            None => self.modrinth.pick(project, &self.pack.info.minecraft, self.beta)?,
+            None => self.modrinth.pick(project, &Target::of(&self.pack.info), self.beta)?,
         };
 
         if present.contains_key(&v.project_id) {
@@ -175,7 +213,7 @@ impl Planner<'_> {
 
         for root in [Root::Server, Root::Instance] {
             if side.has(root) && (root == Root::Server || self.roots.instance.is_some()) {
-                put(self.roots, root, &source, ops);
+                put(self.roots, root, &source, Some(&v), ops);
             }
         }
 
@@ -219,7 +257,7 @@ impl Planner<'_> {
                 && self.roots.path(root).is_ok()
                 && let Some((from, placed)) = m.any()
             {
-                put(self.roots, root, &jar_path(self.roots, from, placed)?, ops);
+                put(self.roots, root, &jar_path(self.roots, from, placed)?, None, ops);
             }
         }
 
@@ -236,11 +274,17 @@ fn delete(roots: &Roots, m: &Mod, root: Root, ops: &mut Vec<Op>) {
     }
 }
 
-fn put(roots: &Roots, root: Root, source: &std::path::Path, ops: &mut Vec<Op>) {
+fn put(roots: &Roots, root: Root, source: &std::path::Path, from: Option<&Version>, ops: &mut Vec<Op>) {
+    let origin = from.filter(|v| v.project_id.starts_with(FROM_HANGAR)).map(|v| Record {
+        project: v.project_id.clone(),
+        version: v.version_number.clone(),
+    });
+
     ops.push(Op::Put {
         root,
         rel: format!("{}/{}", roots.content(root), crate::jar::file_name(source)),
         source: source.to_path_buf(),
+        origin,
     });
 }
 

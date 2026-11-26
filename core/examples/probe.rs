@@ -34,7 +34,7 @@ fn main() -> smm_core::Result<()> {
     let known = Known {
         by_hash: modrinth.identify(&hashes)?,
     };
-    let updates = modrinth.updates(&known.by_hash, &pack.info.minecraft, false)?;
+    let updates = modrinth.updates(&known.by_hash, &smm_core::modrinth::Target::of(&pack.info), false)?;
     println!("modrinth in {:?}", start.elapsed());
 
     for m in &pack.mods {

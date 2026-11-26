@@ -13,7 +13,33 @@ use crate::util;
 const API: &str = "https://api.modrinth.com/v2";
 const CDN: &str = "https://cdn.modrinth.com/";
 const AGENT: &str = concat!("server-mod-manager/", env!("CARGO_PKG_VERSION"));
-const LOADER: &str = "fabric";
+const HANGAR: &str = "https://hangar.papermc.io/api/v1";
+const HANGAR_CDN: &str = "https://hangarcdn.papermc.io/";
+/// Ids of projects from Hangar start with this; Modrinth ids never do.
+pub const FROM_HANGAR: &str = "hangar:";
+
+/// What a server can run: its loaders, game version, and Hangar platform.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Target {
+    pub loaders: &'static [&'static str],
+    /// Empty for a proxy, which takes plugins for any game version.
+    pub minecraft: String,
+    pub hangar: Option<&'static str>,
+}
+
+impl Target {
+    pub fn of(info: &crate::pack::ServerInfo) -> Self {
+        Self {
+            loaders: info.platform.modrinth(),
+            minecraft: info.minecraft.clone(),
+            hangar: info.platform.hangar(),
+        }
+    }
+
+    fn versions(&self) -> Vec<&str> {
+        if self.minecraft.is_empty() { Vec::new() } else { vec![self.minecraft.as_str()] }
+    }
+}
 const TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_JAR: u64 = 512 * 1024 * 1024;
 
@@ -104,10 +130,36 @@ pub struct RemoteFile {
     pub hashes: Hashes,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
 pub struct Hashes {
+    #[serde(default)]
     pub sha1: String,
+    #[serde(default)]
     pub sha512: String,
+    /// Hangar publishes this one instead.
+    #[serde(default)]
+    pub sha256: String,
+}
+
+impl Hashes {
+    fn key(&self) -> &str {
+        let hash = if self.sha512.is_empty() { &self.sha256 } else { &self.sha512 };
+
+        &hash[..16.min(hash.len())]
+    }
+
+    fn matches(&self, path: &Path) -> Result<bool> {
+        if !self.sha512.is_empty() {
+            return Ok(util::sha512(path)? == self.sha512);
+        }
+
+        if !self.sha256.is_empty() {
+            return Ok(util::sha256(path)? == self.sha256);
+        }
+
+        // A file with no hash to check against cannot be trusted.
+        Ok(false)
+    }
 }
 
 impl Version {
@@ -172,7 +224,7 @@ impl Modrinth {
     pub fn updates(
         &self,
         known: &HashMap<String, Version>,
-        minecraft: &str,
+        target: &Target,
         beta: bool,
     ) -> Result<HashMap<String, Version>> {
         if known.is_empty() {
@@ -190,8 +242,8 @@ impl Modrinth {
             &json!({
                 "hashes": hashes,
                 "algorithm": "sha512",
-                "loaders": [LOADER],
-                "game_versions": [minecraft],
+                "loaders": target.loaders,
+                "game_versions": target.versions(),
                 "version_types": types,
             }),
         )?;
@@ -207,26 +259,46 @@ impl Modrinth {
         Ok(latest)
     }
 
-    pub fn search(&self, text: &str, minecraft: &str) -> Result<Vec<Hit>> {
+    /// Search Modrinth, and Hangar too for plugins. Modrinth answers first.
+    pub fn search(&self, text: &str, target: &Target) -> Result<Vec<Hit>> {
+        let mut hits = self.search_modrinth(text, target)?;
+
+        if let Some(platform) = target.hangar
+            && let Ok(more) = self.search_hangar(text, target, platform)
+        {
+            for hit in more {
+                if !hits.iter().any(|h| h.title.eq_ignore_ascii_case(&hit.title)) {
+                    hits.push(hit);
+                }
+            }
+        }
+
+        Ok(hits)
+    }
+
+    fn search_modrinth(&self, text: &str, target: &Target) -> Result<Vec<Hit>> {
+        let supports = |p: &Value| {
+            list(p, "loaders").any(|l| target.loaders.contains(&l))
+                && (target.minecraft.is_empty() || list(p, "game_versions").any(|v| v == target.minecraft))
+        };
+
         if let Some(slug) = slug_of(text) {
             let p = self.get(&format!("/project/{slug}"))?;
 
-            if !list(&p, "loaders").any(|l| l == LOADER) || !list(&p, "game_versions").any(|v| v == minecraft) {
-                return Ok(Vec::new());
-            }
-
-            return Ok(hit(&p, "id").into_iter().collect());
+            return Ok(hit(&p, "id").filter(|_| supports(&p)).into_iter().collect());
         }
 
-        let facets = json!([
-            ["project_type:mod"],
-            [format!("categories:{LOADER}")],
-            [format!("versions:{minecraft}")]
-        ]);
+        let loaders: Vec<String> = target.loaders.iter().map(|l| format!("categories:{l}")).collect();
+        let mut facets = vec![json!(loaders)];
+
+        if !target.minecraft.is_empty() {
+            facets.push(json!([format!("versions:{}", target.minecraft)]));
+        }
+
         let found = self.get(&format!(
             "/search?limit=20&query={}&facets={}",
             encode(text.trim()),
-            encode(&facets.to_string())
+            encode(&Value::from(facets).to_string())
         ))?;
 
         Ok(found
@@ -238,29 +310,80 @@ impl Modrinth {
             .collect())
     }
 
-    /// The version to install of a project, or the exact one a mod asked for.
-    pub fn pick(&self, project: &str, minecraft: &str, beta: bool) -> Result<Version> {
-        let versions: Vec<Version> = self.read(&format!(
-            "/project/{}/version?loaders={}&game_versions={}",
-            encode(project),
-            encode(&json!([LOADER]).to_string()),
-            encode(&json!([minecraft]).to_string())
-        ))?;
-        let newest = |only_release: bool| {
+    fn search_hangar(&self, text: &str, target: &Target, platform: &str) -> Result<Vec<Hit>> {
+        let mut url = format!("{HANGAR}/projects?limit=10&platform={platform}&q={}", encode(text.trim()));
+
+        if !target.minecraft.is_empty() {
+            url.push_str(&format!("&version={}", encode(&target.minecraft)));
+        }
+
+        let found = self.fetch.json(&url, None)?;
+
+        Ok(found
+            .get("result")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|p| {
+                Some(Hit {
+                    project: format!("{FROM_HANGAR}{}", p.get("namespace")?.get("slug")?.as_str()?),
+                    title: string(p, "name")?,
+                    icon: string(p, "avatarUrl").filter(|u| u.starts_with(HANGAR_CDN)),
+                    side: Side::Server,
+                })
+            })
+            .collect())
+    }
+
+    /// The version to install of a project: the newest release, or the newest
+    /// beta when there is none, and an alpha only as a last resort.
+    pub fn pick(&self, project: &str, target: &Target, beta: bool) -> Result<Version> {
+        let versions = match project.strip_prefix(FROM_HANGAR) {
+            Some(slug) => self.hangar_versions(slug, target)?,
+            None => {
+                let mut url = format!(
+                    "/project/{}/version?loaders={}",
+                    encode(project),
+                    encode(&json!(target.loaders).to_string())
+                );
+
+                if !target.minecraft.is_empty() {
+                    url.push_str(&format!("&game_versions={}", encode(&json!(target.versions()).to_string())));
+                }
+
+                self.read(&url)?
+            }
+        };
+        let newest = |kind: &str| {
             versions
                 .iter()
-                .filter(|v| !only_release || v.version_type == "release")
+                .filter(|v| v.version_type == kind)
                 .max_by(|a, b| a.date_published.cmp(&b.date_published))
         };
+        let any = versions.iter().max_by(|a, b| a.date_published.cmp(&b.date_published));
 
-        // A mod with nothing but betas is still worth installing.
-        (if beta {
-            newest(false)
-        } else {
-            newest(true).or_else(|| newest(false))
-        })
-        .cloned()
-        .ok_or_else(|| Error::new(Code::NoCompatibleVersion, project))
+        (if beta { any } else { newest("release").or_else(|| newest("beta")).or(any) })
+            .cloned()
+            .ok_or_else(|| Error::new(Code::NoCompatibleVersion, project))
+    }
+
+    fn hangar_versions(&self, slug: &str, target: &Target) -> Result<Vec<Version>> {
+        let platform = target.hangar.ok_or_else(|| Error::new(Code::NoCompatibleVersion, slug))?;
+        let mut url = format!("{HANGAR}/projects/{}/versions?limit=25&platform={platform}", encode(slug));
+
+        if !target.minecraft.is_empty() {
+            url.push_str(&format!("&platformVersion={}", encode(&target.minecraft)));
+        }
+
+        let found = self.fetch.json(&url, None)?;
+
+        Ok(found
+            .get("result")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|v| hangar_version(slug, platform, v))
+            .collect())
     }
 
     /// Projects whose authors require them on both sides. Asked per project:
@@ -279,6 +402,14 @@ impl Modrinth {
     }
 
     pub fn version(&self, id: &str) -> Result<Version> {
+        if let Some(rest) = id.strip_prefix(FROM_HANGAR) {
+            let (slug, rest) = rest.split_once('@').ok_or_else(|| Error::new(Code::Stale, id))?;
+            let (name, platform) = rest.rsplit_once('@').ok_or_else(|| Error::new(Code::Stale, id))?;
+            let found = self.fetch.json(&format!("{HANGAR}/projects/{}/versions/{}", encode(slug), encode(name)), None)?;
+
+            return hangar_version(slug, platform, &found).ok_or_else(|| Error::new(Code::NoCompatibleVersion, id));
+        }
+
         self.read(&format!("/version/{}", encode(id)))
     }
 
@@ -292,16 +423,13 @@ impl Modrinth {
     pub fn download(&self, version: &Version) -> Result<PathBuf> {
         let file = version.file()?;
         let name = safe_name(&file.filename)?;
-        let path = self
-            .cache
-            .join(&file.hashes.sha512[..16.min(file.hashes.sha512.len())])
-            .join(name);
+        let path = self.cache.join(file.hashes.key()).join(name);
 
-        if path.is_file() && util::sha512(&path)? == file.hashes.sha512 {
+        if path.is_file() && file.hashes.matches(&path)? {
             return Ok(path);
         }
 
-        if !file.url.starts_with(CDN) {
+        if !file.url.starts_with(CDN) && !file.url.starts_with(HANGAR_CDN) {
             return Err(Error::new(Code::BadDownload, &file.url));
         }
 
@@ -310,7 +438,7 @@ impl Modrinth {
         fs::create_dir_all(parent).at(parent)?;
         util::write_fresh(&path, &bytes)?;
 
-        if util::sha512(&path)? != file.hashes.sha512 {
+        if !file.hashes.matches(&path)? {
             let _ = fs::remove_file(&path);
             return Err(Error::new(Code::BadDownload, name));
         }
@@ -329,6 +457,41 @@ impl Modrinth {
     fn post<T: for<'a> Deserialize<'a>>(&self, path: &str, body: &Value) -> Result<T> {
         decode(self.fetch.json(&format!("{API}{path}"), Some(body))?)
     }
+}
+
+/// A Hangar version in the shape Modrinth uses, so the rest need not care.
+fn hangar_version(slug: &str, platform: &str, v: &Value) -> Option<Version> {
+    let name = string(v, "name")?;
+    let download = v.get("downloads")?.get(platform)?;
+    let info = download.get("fileInfo")?;
+    // Files hosted elsewhere cannot be checked against a hash.
+    let url = string(download, "downloadUrl")?;
+    let channel = v.get("channel").and_then(|c| string(c, "name")).unwrap_or_default().to_lowercase();
+
+    Some(Version {
+        id: format!("{FROM_HANGAR}{slug}@{name}@{platform}"),
+        project_id: format!("{FROM_HANGAR}{slug}"),
+        version_number: name,
+        version_type: match channel.as_str() {
+            "release" => "release",
+            "alpha" | "snapshot" => "alpha",
+            _ => "beta",
+        }
+        .to_owned(),
+        date_published: string(v, "createdAt").unwrap_or_default(),
+        environment: Some("server_only".to_owned()),
+        dependencies: Vec::new(),
+        files: vec![RemoteFile {
+            filename: string(info, "name")?,
+            url,
+            size: info.get("sizeBytes").and_then(Value::as_u64).unwrap_or_default(),
+            primary: true,
+            hashes: Hashes {
+                sha256: string(info, "sha256Hash")?,
+                ..Hashes::default()
+            },
+        }],
+    })
 }
 
 fn decode<T: for<'a> Deserialize<'a>>(value: Value) -> Result<T> {
@@ -490,6 +653,54 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn hangar_versions_look_like_modrinth_ones() {
+        let v = json!({
+            "name": "1.0.2", "createdAt": "2026-05-01T00:00:00Z", "channel": {"name": "Release"},
+            "downloads": {"PAPER": {
+                "fileInfo": {"name": "XFixes-1.0.2.jar", "sizeBytes": 88850, "sha256Hash": "94e9"},
+                "externalUrl": null,
+                "downloadUrl": "https://hangarcdn.papermc.io/plugins/Y/X/versions/1.0.2/PAPER/XFixes-1.0.2.jar"
+            }}
+        });
+        let parsed = hangar_version("X", "PAPER", &v).unwrap();
+
+        assert_eq!(parsed.id, "hangar:X@1.0.2@PAPER");
+        assert_eq!((parsed.version_type.as_str(), parsed.file().unwrap().hashes.sha256.as_str()), ("release", "94e9"));
+
+        let elsewhere = json!({"name": "2", "downloads": {"PAPER": {"fileInfo": null, "externalUrl": "https://github.com/x", "downloadUrl": null}}});
+        assert!(hangar_version("X", "PAPER", &elsewhere).is_none());
+    }
+
+    #[test]
+    fn a_beta_is_picked_before_an_alpha() {
+        let mut beta = version("b", "p", "1-beta", "2026-01-01", b"b", &[]);
+        beta["version_type"] = json!("beta");
+        let mut alpha = version("a", "p", "2-alpha", "2026-02-01", b"a", &[]);
+        alpha["version_type"] = json!("alpha");
+        let fake = Fake {
+            answers: HashMap::from([("/project/p/version".to_owned(), json!([beta, alpha]))]),
+            ..Fake::default()
+        };
+        let m = Modrinth::with(Box::new(fake), PathBuf::new());
+        let target = Target {
+            loaders: &["fabric"],
+            minecraft: "26.2".into(),
+            hangar: None,
+        };
+
+        assert_eq!(m.pick("p", &target, false).unwrap().id, "b");
+        assert_eq!(m.pick("p", &target, true).unwrap().id, "a");
+    }
+
+    fn target() -> Target {
+        Target {
+            loaders: &["fabric"],
+            minecraft: "26.2".into(),
+            hangar: None,
+        }
+    }
+
+    #[test]
     fn an_older_release_is_not_an_update() {
         let fake = Fake {
             answers: HashMap::from([(
@@ -501,11 +712,11 @@ pub(crate) mod tests {
         let m = Modrinth::with(Box::new(fake), PathBuf::new());
 
         assert!(
-            m.updates(&known("now", "2026-02-01"), "26.2", false)
+            m.updates(&known("now", "2026-02-01"), &target(), false)
                 .unwrap()
                 .is_empty()
         );
-        assert_eq!(m.updates(&known("now", "2025-12-01"), "26.2", false).unwrap().len(), 1);
+        assert_eq!(m.updates(&known("now", "2025-12-01"), &target(), false).unwrap().len(), 1);
     }
 
     #[test]

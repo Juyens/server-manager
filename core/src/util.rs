@@ -15,6 +15,14 @@ pub fn hex(bytes: &[u8]) -> String {
     })
 }
 
+pub fn sha256(path: &Path) -> Result<String> {
+    use sha2::Sha256;
+
+    let bytes = fs::read(path).at(path)?;
+
+    Ok(hex(&Sha256::digest(bytes)))
+}
+
 /// Hash a file in chunks, so a big jar never lands in memory whole.
 pub fn sha512(path: &Path) -> Result<String> {
     let mut file = fs::File::open(path).at(path)?;

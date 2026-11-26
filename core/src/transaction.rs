@@ -148,6 +148,7 @@ mod tests {
             root: Root::Server,
             rel: rel.into(),
             source: source.into(),
+            origin: None,
         }
     }
 
@@ -232,10 +233,11 @@ mod tests {
             &[
                 delete("mods/a.jar"),
                 Op::Put {
-                    root: Root::Instance,
-                    rel: "mods/a.jar".into(),
-                    source: mods.join("a.jar"),
-                },
+            root: Root::Instance,
+            rel: "mods/a.jar".into(),
+            source: mods.join("a.jar"),
+            origin: None,
+        },
             ],
             &dir.path().join("backup"),
         )

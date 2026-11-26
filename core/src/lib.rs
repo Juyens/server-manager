@@ -13,6 +13,7 @@ pub mod plan;
 pub mod platform;
 pub mod process;
 pub mod settings;
+pub mod sources;
 pub mod transaction;
 pub mod trial;
 mod util;
