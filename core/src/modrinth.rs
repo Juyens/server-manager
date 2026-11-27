@@ -408,6 +408,31 @@ impl Modrinth {
             .collect())
     }
 
+    /// The Hangar version a jar is, when Modrinth does not know it. Hangar has
+    /// no lookup by hash, so the jar's name finds the project and its SHA-256
+    /// picks the version, among the latest few.
+    pub fn hangar_match(&self, name: &str, sha256: &str, target: &Target) -> Option<Version> {
+        let platform = target.hangar?;
+        // A jar built for an older game version must be found too.
+        let any = Target {
+            minecraft: String::new(),
+            ..target.clone()
+        };
+        let hits = self.search_hangar(name, &any, platform).ok()?;
+
+        hits.iter()
+            .filter(|h| h.title.eq_ignore_ascii_case(name))
+            .take(2)
+            .find_map(|h| {
+                let slug = h.project.strip_prefix(FROM_HANGAR)?;
+
+                self.hangar_versions(slug, &any)
+                    .ok()?
+                    .into_iter()
+                    .find(|v| v.file().is_ok_and(|f| f.hashes.sha256.eq_ignore_ascii_case(sha256)))
+            })
+    }
+
     /// Projects whose authors require them on both sides. Asked per project:
     /// the environment of a version is often a guess made on upload.
     pub fn needed_on_both(&self, projects: &[&String]) -> Result<HashSet<String>> {

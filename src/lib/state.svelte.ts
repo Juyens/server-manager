@@ -46,7 +46,19 @@ export interface FileEdit {
   text: string | null;
 }
 
-export type Dialog = "add" | "stop" | "apply" | "close" | "create-server" | "create-network" | "member" | "forget" | null;
+export type Dialog =
+  | "add"
+  | "stop"
+  | "apply"
+  | "close"
+  | "create-server"
+  | "create-network"
+  | "member"
+  | "forget"
+  | "unshare"
+  | "delete"
+  | "unknown"
+  | null;
 
 const LOG_LIMIT = 2000;
 const NOTHING: Online = { updates: {}, both: [], projects: {}, icons: {} };
@@ -66,6 +78,12 @@ class Store {
   making = $state<{ name: string; step: string } | null>(null);
   /** The open proxy's network, while it is open. */
   net = $state.raw<NetworkView | null>(null);
+  /** The server a confirmation is about, when it is not the open one. */
+  target = $state<string | null>(null);
+  /** The server getting what its manifest lists. */
+  installing = $state<string | null>(null);
+  /** Jars no source knows, after making a manifest. */
+  unknown = $state<string[]>([]);
   loading = $state(false);
   pack = $state.raw<Pack | null>(null);
   online = $state.raw<Online>(NOTHING);
@@ -438,6 +456,8 @@ class Store {
 
       this.dropAll();
       await this.reload();
+      // Its manifest may have changed with it.
+      await this.refreshLibrary();
       this.say(`${result.tried ? "La copia arrancó bien. " : ""}${plural(n, "cambio aplicado", "cambios aplicados")}.`, true);
     } catch (e) {
       this.say(failure(e));
@@ -509,9 +529,73 @@ class Store {
     });
   }
 
-  async forget(path = this.path) {
+  askForget(path: string) {
+    this.target = path;
+    this.dialog = "forget";
+  }
+
+  async forget(path = this.target ?? this.path) {
     this.dialog = null;
+    this.target = null;
     if (path) await this.run(async () => this.settled(await api.forget(path), "servers"));
+  }
+
+  /** Keep this server's list in align.json, and its jars out of git. */
+  async share() {
+    const path = this.path;
+    if (!path) return;
+
+    await this.run(async () => {
+      const { listed, unknown } = await api.share(path);
+      await this.refreshLibrary();
+
+      if (unknown.length > 0) {
+        this.unknown = unknown;
+        this.dialog = "unknown";
+      } else {
+        this.say(`${plural(listed, "queda anotado", "quedan anotados")} en align.json.`);
+      }
+    });
+  }
+
+  async unshare(confirm: string) {
+    const path = this.path;
+    this.dialog = null;
+    if (!path) return;
+
+    if (await this.run(() => api.unshare(path, confirm))) {
+      await this.refreshLibrary();
+      this.say("align.json se borró. Este servidor ya no se prepara para GitHub.");
+    }
+  }
+
+  /** Get what a server's manifest lists and its folder lacks. */
+  async installShared(path: string) {
+    if (this.installing) return;
+    this.installing = path;
+    this.making = null;
+
+    try {
+      await api.installShared(path);
+      await this.refreshLibrary();
+      await this.open(path, "mods", true);
+      this.say("Se instaló todo lo de align.json.");
+    } catch (e) {
+      this.say(failure(e));
+    } finally {
+      this.installing = null;
+      this.making = null;
+    }
+  }
+
+  async deleteServer(confirm: string) {
+    const path = this.path;
+    this.dialog = null;
+    if (!path) return;
+
+    if (await this.run(async () => this.settled(await api.deleteServer(path, confirm), "servers"))) {
+      this.say("La carpeta del servidor se fue a la Papelera.");
+    }
   }
 
   /** The settings changed on the other side: show where they point now. */

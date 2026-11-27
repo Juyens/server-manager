@@ -20,6 +20,17 @@
     if (path) await store.run(async () => void (store.settings = await api.setMemory(path, value ? Number(value) : null)));
   }
 
+  const isShared = $derived(store.item?.shared != null);
+
+  // Turning it off throws work away, so that goes through a confirmation.
+  async function share(e: Event & { currentTarget: HTMLInputElement }) {
+    const box = e.currentTarget;
+    box.checked = isShared;
+
+    if (!isShared) await store.share();
+    else store.dialog = "unshare";
+  }
+
   const instances = $derived(store.instance && !store.instances.includes(store.instance) ? [...store.instances, store.instance] : store.instances);
 
   async function instance(e: Event & { currentTarget: HTMLSelectElement }) {
@@ -51,12 +62,9 @@
 <main>
   {#if store.path}
     <h2>Este servidor</h2>
-    <div class="field">
-      <span><span class="label">Carpeta</span><span class="soft mono selectable">{store.path}</span></span>
-      <span class="row">
-        <button onclick={() => store.run(() => api.openFolder(store.path!))}>Abrir</button>
-        <button disabled={store.live} onclick={() => (store.dialog = "forget")}>Quitar de la lista</button>
-      </span>
+    <div class="field folder">
+      <span class="label">Carpeta</span>
+      <span class="soft mono selectable">{store.path}</span>
     </div>
     {#if store.pack}
       <div class="field">
@@ -83,6 +91,22 @@
         </select>
       </div>
     {/if}
+    {#if store.pack}
+      <div class="field">
+        <label for="share">
+          <span class="label">Preparar para GitHub</span>
+          <span class="soft">Anota los {store.plugins ? "plugins" : "mods"} en align.json y deja los .jar fuera del repositorio.</span>
+        </label>
+        <input id="share" class="switch" type="checkbox" role="switch" checked={isShared} onchange={share} />
+      </div>
+    {/if}
+    <div class="field">
+      <span>
+        <span class="label">Eliminar servidor</span>
+        <span class="soft">La carpeta entera se va a la Papelera.</span>
+      </span>
+      <button class="stop" disabled={store.live} onclick={() => (store.dialog = "delete")}>Eliminar</button>
+    </div>
   {/if}
   <h2>Todos los servidores</h2>
   <div class="field">
@@ -118,5 +142,7 @@
   h2 { padding: 0 0 6px; }
   h2:not(:first-child) { padding-top: 26px; }
   .label { display: block; }
+  .folder { grid-template-columns: minmax(0, 1fr); padding: 8px 0; }
+  .folder > :nth-child(2) { justify-self: start; }
   button:disabled { opacity: 0.55; cursor: default; }
 </style>

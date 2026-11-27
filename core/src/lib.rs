@@ -7,6 +7,7 @@ pub mod error;
 pub mod export;
 pub mod jar;
 pub mod java;
+pub mod manifest;
 pub mod modrinth;
 pub mod network;
 pub mod pack;

@@ -13,6 +13,7 @@ use smm_core::config::{self, ConfigRef, Document};
 use smm_core::create::{self, Blueprint};
 use smm_core::diagnose::Cause;
 use smm_core::error::{Code, Error, Result};
+use smm_core::manifest;
 use smm_core::modrinth::{Hit, Known, Target};
 use smm_core::network::{self, Member, Network};
 use smm_core::pack::{Pack, Root, ServerInfo, jar_path};
@@ -48,6 +49,24 @@ pub struct Item {
     proxy: Option<PathBuf>,
     /// Whether it lets a proxy in, this one or one elsewhere.
     linked: bool,
+    /// Its manifest, when the folder keeps one.
+    shared: Option<Shared>,
+}
+
+#[derive(Serialize)]
+pub struct Shared {
+    platform: Platform,
+    minecraft: String,
+    /// Mods or plugins it lists that the folder lacks.
+    missing: usize,
+}
+
+/// How a manifest came out of the jars in a folder.
+#[derive(Serialize)]
+pub struct Listed {
+    listed: usize,
+    /// Jars no source knows, which go into the repository as they are.
+    unknown: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -188,7 +207,11 @@ pub fn select(app: State<App>, path: PathBuf) -> Result<Settings> {
 /// Add a folder that already holds a server.
 #[tauri::command(async)]
 pub fn add_folder(app: State<App>, path: PathBuf, instance: Option<PathBuf>) -> Result<Settings> {
-    ServerInfo::read(&path)?;
+    // A clone of a shared server has its manifest but none of its jars yet.
+    if manifest::load(&path)?.is_none() {
+        ServerInfo::read(&path)?;
+    }
+
     register(&app, &path, instance)?;
 
     app.edit(|s| s.current = Some(path))
@@ -208,6 +231,140 @@ pub fn forget(app: State<App>, path: PathBuf) -> Result<Settings> {
             s.current = s.servers.first().map(|e| e.path.clone());
         }
     })
+}
+
+/// Start keeping the server's mods or plugins in a manifest, and their jars out of git.
+#[tauri::command(async)]
+pub fn share(app: State<App>, path: PathBuf) -> Result<Listed> {
+    write_manifest(&app, &path)
+}
+
+fn write_manifest(app: &App, path: &Path) -> Result<Listed> {
+    let roots = app.settings().roots(Some(path))?;
+    let pack = Pack::load(&roots)?;
+    let known = identify(app, &pack)?;
+    let scan = manifest::scan(&app.modrinth, &roots, &pack, &known)?;
+    manifest::save(path, &scan.manifest)?;
+    manifest::ignore(path, roots.content(Root::Server), &scan.unknown)?;
+
+    Ok(Listed {
+        listed: scan.manifest.content.len(),
+        unknown: scan.unknown,
+    })
+}
+
+/// Stop keeping the manifest. Asked with the server's name typed out.
+#[tauri::command(async)]
+pub fn unshare(path: PathBuf, confirm: String) -> Result<()> {
+    named(&path, &confirm)?;
+
+    manifest::remove(&path)
+}
+
+/// Get what the manifest lists and the folder lacks, the server itself included.
+#[tauri::command(async)]
+pub fn install_shared(handle: AppHandle, app: State<App>, path: PathBuf) -> Result<()> {
+    if app.server(&path).live() {
+        return Err(Error::new(Code::ServerRunning, ""));
+    }
+
+    let _turn = app.work_turn()?;
+    let shared = manifest::load(&path)?.ok_or_else(|| Error::new(Code::Stale, manifest::FILE))?;
+    let name = jar::file_name(&path);
+    let step = |s: &str| {
+        let _ = handle.emit("create-step", Step { name: &name, step: s });
+    };
+
+    if ServerInfo::read(&path).is_err() {
+        let needs = if shared.platform.proxy() {
+            21
+        } else {
+            java::assumed(&shared.minecraft)
+        };
+        let plan = Blueprint {
+            platform: shared.platform,
+            minecraft: shared.minecraft.clone(),
+            folder: path.clone(),
+            port: 0,
+            online_mode: false,
+            eula: false,
+            loader: shared.loader.clone(),
+        };
+        create::download(app.modrinth.fetch(), &plan, &app.java(needs)?, &step, &app.cancel)?;
+    }
+
+    let missing = manifest::missing(&path, &shared);
+
+    manifest::install(&app.modrinth, &path, &shared, &missing, &|item| {
+        let _ = handle.emit(
+            "create-step",
+            Step {
+                name: item,
+                step: "item",
+            },
+        );
+    })
+}
+
+/// Send a server's folder to the Recycle Bin and take it off the list. Asked
+/// with the server's name typed out.
+#[tauri::command(async)]
+pub fn delete_server(app: State<App>, path: PathBuf, confirm: String) -> Result<Settings> {
+    named(&path, &confirm)?;
+
+    if app.settings().entry(&path).is_none() {
+        return Err(Error::new(Code::NotAServer, path.display().to_string()));
+    }
+
+    if app.server(&path).live() || process::world_in_use(&path) {
+        return Err(Error::new(Code::ServerRunning, ""));
+    }
+
+    let item = library(&app).into_iter().find(|i| i.path == path);
+
+    // A server behind a proxy leaves its network; a proxy lets its servers go.
+    if let Some(proxy) = item.as_ref().and_then(|i| i.proxy.clone()) {
+        for member in members(&app, &proxy)? {
+            if member.path.as_ref() == Some(&path) {
+                network::remove_server(&proxy, &member.name)?;
+            }
+        }
+    }
+
+    if item
+        .as_ref()
+        .and_then(|i| i.info.as_ref())
+        .is_some_and(|i| i.platform.proxy())
+    {
+        let online = network::read(&path)?.online_mode;
+
+        for member in members(&app, &path)? {
+            if let Some(server) = member.path {
+                let info = ServerInfo::read(&server)?;
+                network::unlink(&server, info.platform, online)?;
+            }
+        }
+    }
+
+    trash::delete(&path).map_err(|e| Error::new(Code::Io, format!("{}: {e}", path.display())))?;
+
+    app.edit(|s| {
+        s.servers.retain(|e| e.path != path);
+
+        if s.current.as_ref() == Some(&path) {
+            s.current = s.servers.first().map(|e| e.path.clone());
+        }
+    })
+}
+
+/// What was typed has to be the server's name, as a last look before something
+/// that cannot be taken back.
+fn named(path: &Path, confirm: &str) -> Result<()> {
+    if confirm.trim() == jar::file_name(path) {
+        Ok(())
+    } else {
+        Err(Error::new(Code::BadConfig, confirm))
+    }
 }
 
 /// Show a server's folder in the file explorer. Only folders in the list.
@@ -386,6 +543,12 @@ pub fn apply(handle: AppHandle, app: State<App>, changes: Vec<Change>) -> Result
     app.set_undo(&roots.server, transaction::apply(&roots, &ops, &backup)?);
     app.server(&roots.server).forget_crash(&handle);
 
+    // A server that keeps its list in a manifest keeps it current. The change
+    // itself went in already, so a list that cannot be written waits for the next.
+    if tried && manifest::load(&roots.server).is_ok_and(|m| m.is_some()) {
+        let _ = write_manifest(&app, &roots.server);
+    }
+
     Ok(Applied::Done { tried })
 }
 
@@ -547,6 +710,7 @@ pub fn create_network(handle: AppHandle, app: State<App>, plan: NewNetwork) -> R
             port: plan.port,
             online_mode: plan.online_mode,
             eula: plan.eula,
+            loader: String::new(),
         },
     )?;
     let code = network::read(&proxy)?.code;
@@ -564,6 +728,7 @@ pub fn create_network(handle: AppHandle, app: State<App>, plan: NewNetwork) -> R
                 port,
                 online_mode: false,
                 eula: plan.eula,
+                loader: String::new(),
             },
         )?;
         network::link(&path, Platform::Paper, &code, plan.online_mode, true)?;
@@ -638,6 +803,7 @@ pub fn network_add(handle: AppHandle, app: State<App>, proxy: PathBuf, name: Str
                     port,
                     online_mode: false,
                     eula,
+                    loader: String::new(),
                 },
             )?;
             network::link(&path, platform, &net.code, net.online_mode, true)?;
@@ -835,6 +1001,7 @@ fn library(app: &App) -> Vec<Item> {
             let info = ServerInfo::read(&e.path).ok();
 
             Item {
+                shared: shared(&e.path),
                 name: jar::file_name(&e.path),
                 linked: info.as_ref().is_some_and(|i| network::linked(&e.path, i.platform)),
                 info,
@@ -903,6 +1070,16 @@ fn local_port(address: &str) -> Option<u16> {
 
 fn used_ports(app: &App) -> BTreeSet<u16> {
     library(app).into_iter().filter_map(|i| i.port).collect()
+}
+
+fn shared(path: &Path) -> Option<Shared> {
+    let m = manifest::load(path).ok()??;
+
+    Some(Shared {
+        missing: manifest::missing(path, &m).len(),
+        platform: m.platform,
+        minecraft: m.minecraft,
+    })
 }
 
 fn bind_port(proxy: &Path) -> Option<u16> {

@@ -31,6 +31,7 @@ fn main() -> smm_core::Result<()> {
                 port,
                 online_mode: false,
                 eula: true,
+                loader: String::new(),
             },
             &java,
             &|s| println!("  {s} at {:.0}s", start.elapsed().as_secs_f32()),

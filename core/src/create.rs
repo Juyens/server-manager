@@ -42,6 +42,9 @@ pub struct Blueprint {
     pub online_mode: bool,
     /// Only true when the user agreed to the Minecraft EULA.
     pub eula: bool,
+    /// The loader's or the proxy's version to install; empty for the newest.
+    #[serde(default)]
+    pub loader: String,
 }
 
 /// Game versions a platform has servers for, newest first.
@@ -141,19 +144,7 @@ pub fn create(
         return Err(Error::new(Code::FolderNotEmpty, folder.display().to_string()));
     }
 
-    fs::create_dir_all(folder).at(folder)?;
-    step("download");
-
-    match plan.platform {
-        Platform::Paper | Platform::Folia | Platform::Velocity => fill(fetch, plan, folder)?,
-        Platform::Purpur => purpur(fetch, plan, folder)?,
-        Platform::Fabric => fabric(fetch, plan, folder)?,
-        Platform::Forge | Platform::NeoForge => {
-            let installer = installer(fetch, plan, folder)?;
-            step("install");
-            install(java, folder, &installer, plan.platform, cancel)?;
-        }
-    }
+    download(fetch, plan, java, step, cancel)?;
 
     if plan.eula {
         util::write_fresh(
@@ -181,6 +172,31 @@ pub fn create(
     }
 
     Ok(info)
+}
+
+/// Put the server's own files in its folder: its jar, or what its installer
+/// makes. Whatever else the folder holds stays.
+pub fn download(
+    fetch: &dyn Fetch,
+    plan: &Blueprint,
+    java: &Path,
+    step: &dyn Fn(&str),
+    cancel: &AtomicBool,
+) -> Result<()> {
+    let folder = &plan.folder;
+    fs::create_dir_all(folder).at(folder)?;
+    step("download");
+
+    match plan.platform {
+        Platform::Paper | Platform::Folia | Platform::Velocity => fill(fetch, plan, folder),
+        Platform::Purpur => purpur(fetch, plan, folder),
+        Platform::Fabric => fabric(fetch, plan, folder),
+        Platform::Forge | Platform::NeoForge => {
+            let installer = installer(fetch, plan, folder)?;
+            step("install");
+            install(java, folder, &installer, plan.platform, cancel)
+        }
+    }
 }
 
 /// Start it, wait for it to be ready, and stop it again.
@@ -239,7 +255,9 @@ fn fill_name(platform: Platform) -> &'static str {
 /// Paper, Folia and Velocity builds, checked against their SHA-256.
 fn fill(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<()> {
     let project = fill_name(plan.platform);
-    let version = if plan.platform.proxy() {
+    let version = if plan.platform.proxy() && !plan.loader.is_empty() {
+        plan.loader.clone()
+    } else if plan.platform.proxy() {
         velocity_version(fetch)?
     } else {
         plan.minecraft.clone()
@@ -336,11 +354,15 @@ fn fabric(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<()> {
                 .then(|| item.get("version")?.as_str().map(str::to_owned))?
         })
     };
-    let loader = stable(
-        fetch.json(&format!("{FABRIC}/loader/{}", plan.minecraft), None)?,
-        &["loader"],
-    )
-    .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?;
+    let loader = if plan.loader.is_empty() {
+        stable(
+            fetch.json(&format!("{FABRIC}/loader/{}", plan.minecraft), None)?,
+            &["loader"],
+        )
+        .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?
+    } else {
+        plan.loader.clone()
+    };
     let installer = stable(fetch.json(&format!("{FABRIC}/installer"), None)?, &[])
         .ok_or_else(|| Error::new(Code::NoCompatibleVersion, "fabric installer"))?;
     let url = format!("{FABRIC}/loader/{}/{loader}/{installer}/server/jar", plan.minecraft);
@@ -358,7 +380,9 @@ fn installer(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<PathB
                 .as_str()
                 .map(str::to_owned)
         };
-        let forge = pick("recommended")
+        let forge = Some(plan.loader.clone())
+            .filter(|l| !l.is_empty())
+            .or_else(|| pick("recommended"))
             .or_else(|| pick("latest"))
             .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?;
         let full = format!("{}-{forge}", plan.minecraft);
@@ -368,11 +392,15 @@ fn installer(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<PathB
             format!("forge-{full}-installer.jar"),
         )
     } else {
-        let version = neoforge_versions(fetch)?
-            .into_iter()
-            .filter(|v| neoforge_minecraft(v) == plan.minecraft && !v.contains("beta"))
-            .max_by(|a, b| compare(a, b))
-            .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?;
+        let version = if plan.loader.is_empty() {
+            neoforge_versions(fetch)?
+                .into_iter()
+                .filter(|v| neoforge_minecraft(v) == plan.minecraft && !v.contains("beta"))
+                .max_by(|a, b| compare(a, b))
+                .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?
+        } else {
+            plan.loader.clone()
+        };
 
         (
             format!("{NEOFORGE_MAVEN}/{version}/neoforge-{version}-installer.jar"),
@@ -585,6 +613,7 @@ mod tests {
             port: 25565,
             online_mode: true,
             eula: true,
+            loader: String::new(),
         };
 
         let e = create(&Never, &plan, Path::new("java"), &|_| {}, &AtomicBool::new(false)).unwrap_err();

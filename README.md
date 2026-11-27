@@ -15,6 +15,14 @@ Manage Minecraft servers, their mods or plugins, and Velocity networks from one 
 
 The interface is in Spanish.
 
+## Sharing a server through git
+
+"Preparar para GitHub" in a server's settings writes `align.json` next to it: every mod or plugin with the exact version and the source it comes from, Modrinth or Hangar. Hangar has no lookup by hash, so a jar is found there by its name and checked by its SHA-256. The app also keeps a block in `.gitignore` that leaves jars, worlds, logs and libraries out, and lets back in the jars no source knows, so the repository still holds them.
+
+Someone who clones the repository adds the folder; the app sees `align.json` and installs the server and everything it lists in one step. The list follows every change applied in the app. Turning the option off, which asks for the server's name, deletes `align.json` and the app's block.
+
+`config/paper-global.yml` holds the network code of a server behind a proxy; keep that repository private.
+
 ## Networks
 
 The code a network shows is Velocity's forwarding secret. Servers on the same PC get it on their own and listen only on `127.0.0.1`, so nobody can skip the proxy. A server on another PC takes the code in its Network view; then the network adds it by `IP:port`. Fabric servers need the FabricProxy-Lite mod; Forge and NeoForge are not linked by the app.

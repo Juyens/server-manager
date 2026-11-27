@@ -62,6 +62,12 @@
     {/if}
   </div>
   <div class="rows">
+    {#if store.item?.shared?.missing}
+      <div class="missing" role="status">
+        <span class="grow">{store.installing === store.path ? "Instalando lo que falta…" : `Faltan ${store.item.shared.missing} de align.json.`}</span>
+        {#if store.installing !== store.path}<button class="quiet" onclick={() => store.installShared(store.path!)}>Instalar</button>{/if}
+      </div>
+    {/if}
     {#if store.groups.attention.length > 0 || store.additions.length > 0}
       <div class="head">
         <h3 class="soft">Por atender</h3>
@@ -105,4 +111,6 @@
   .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .mark { display: flex; }
   .none { padding: 8px; }
+  .missing { display: flex; align-items: center; gap: 8px; margin: 4px 0 6px; padding: 6px 6px 6px 10px; border-radius: 6px; background: var(--selected); }
+  .missing button { min-height: 28px; font-size: 13px; }
 </style>

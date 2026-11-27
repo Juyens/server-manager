@@ -10,7 +10,7 @@
   <p class="soft">{text}</p>
   <div class="row">
     <button onclick={() => (store.dialog = null)}>{no}</button>
-    <button class="stop" onclick={onyes}>{yes}</button>
+    {#if yes}<button class="stop" onclick={onyes}>{yes}</button>{/if}
   </div>
 </Modal>
 

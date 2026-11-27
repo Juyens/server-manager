@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FolderOpen, Network, Plus } from "@lucide/svelte";
+  import { Download, FolderOpen, FolderSearch, ListX, Network, Plus } from "@lucide/svelte";
 
   import Logo from "./Logo.svelte";
   import Phase from "./Phase.svelte";
@@ -10,7 +10,16 @@
   const proxies = $derived(store.library.filter((i) => i.info?.platform === "velocity"));
   const alone = $derived(store.library.filter((i) => i.info?.platform !== "velocity" && !i.proxy));
   const behind = (proxy: Item) => store.library.filter((i) => i.proxy === proxy.path);
+  const STEPS: Record<string, string> = { download: "Descargando", install: "Instalando", item: "Instalando" };
   const parent = (path: string) => last(path.replace(/[\\/][^\\/]+[\\/]?$/, ""));
+
+  let menu = $state<{ x: number; y: number; path: string } | null>(null);
+
+  function openMenu(e: MouseEvent, path: string) {
+    e.preventDefault();
+    // Kept inside the window, whatever corner it was asked from.
+    menu = { x: Math.min(e.clientX, innerWidth - 220), y: Math.min(e.clientY, innerHeight - 100), path };
+  }
 
   async function addFolder() {
     const path = await api.pickFolder();
@@ -19,15 +28,26 @@
 </script>
 
 {#snippet row(i: Item, inside = false)}
-  {#if !i.info}
-    <div class="line gone">
+  {#if !i.info && i.shared}
+    <div class="line gone" role="row" tabindex="-1" oncontextmenu={(e) => openMenu(e, i.path)}>
+      <Download size={14} aria-hidden="true" />
+      <span class="name" class:inside>{i.name}</span>
+      {#if store.installing === i.path}
+        <span class="soft wide busy" role="status">{store.making ? `${STEPS[store.making.step] ?? "Instalando"} ${store.making.name}` : "Empezando"}</span>
+      {:else}
+        <span class="soft wide">{PLATFORMS[i.shared.platform]} {i.shared.minecraft}, sin instalar</span>
+        <button class="primary" disabled={store.installing !== null} onclick={() => store.installShared(i.path)}>Instalar</button>
+      {/if}
+    </div>
+  {:else if !i.info}
+    <div class="line gone" role="row" tabindex="-1" oncontextmenu={(e) => openMenu(e, i.path)}>
       <span></span>
       <span class="name" class:inside>{i.name}</span>
       <span class="soft wide" title={i.path}>{describe(null)}</span>
-      <button class="quiet" onclick={() => store.forget(i.path)}>Quitar de la lista</button>
+      <button class="quiet" onclick={() => store.askForget(i.path)}>Quitar de la lista</button>
     </div>
   {:else}
-    <button class="line" class:on={i.path === store.path} onclick={() => store.open(i.path, i.info?.platform === "velocity" ? "network" : "mods")}>
+    <button class="line" class:on={i.path === store.path} oncontextmenu={(e) => openMenu(e, i.path)} onclick={() => store.open(i.path, i.info?.platform === "velocity" ? "network" : "mods")}>
       <Phase phase={i.phase} />
       <span class="name" class:inside>{i.info.platform === "velocity" ? "Proxy" : i.name}</span>
       <span class="soft">{PLATFORMS[i.info.platform]}</span>
@@ -43,7 +63,17 @@
   <button class:quiet={!first} onclick={addFolder}><FolderOpen size={16} aria-hidden="true" />Agregar carpeta</button>
 {/snippet}
 
-<main>
+<svelte:window onclick={() => (menu = null)} onkeydown={(e) => e.key === "Escape" && (menu = null)} onblur={() => (menu = null)} />
+
+{#if menu}
+  {@const path = menu.path}
+  <div class="menu" role="menu" style:left="{menu.x}px" style:top="{menu.y}px">
+    <button role="menuitem" onclick={() => store.run(() => api.openFolder(path))}><FolderSearch size={16} aria-hidden="true" />Abrir en el explorador</button>
+    <button role="menuitem" onclick={() => store.askForget(path)}><ListX size={16} aria-hidden="true" />Quitar de la lista</button>
+  </div>
+{/if}
+
+<main onscroll={() => (menu = null)}>
   {#if store.library.length === 0}
     <div class="empty">
       <span class="accent"><Logo size={72} /></span>
@@ -90,6 +120,10 @@
   .gone .name { color: var(--soft); }
   .gone .wide { grid-column: 3 / span 2; }
   h3 { display: flex; gap: 6px; align-items: center; padding: 12px 10px 4px; font-weight: 500; }
+  .busy { grid-column: 3 / span 3; }
+  .menu { position: fixed; z-index: 8; min-width: 210px; padding: 4px; display: grid; background: var(--pop); border: 1px solid var(--line-strong); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.3); }
+  .menu button { justify-content: flex-start; border: 0; background: transparent; min-height: 34px; }
+  .menu button:hover, .menu button:focus-visible { background: var(--hover); }
   .empty { height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; }
   .empty h1 { font-size: 26px; letter-spacing: 0.02em; }
   .empty .row { margin-top: 14px; justify-content: center; }

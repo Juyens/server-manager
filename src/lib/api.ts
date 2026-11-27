@@ -127,6 +127,8 @@ export interface Item {
   proxy: string | null;
   /** Whether it lets a proxy in, this one or one elsewhere. */
   linked: boolean;
+  /** Its manifest, when the folder keeps one. */
+  shared: { platform: Platform; minecraft: string; missing: number } | null;
 }
 
 export type Phase = "stopped" | "starting" | "running" | "stopping" | "crashed";
@@ -194,6 +196,10 @@ export const api = {
   addFolder: (path: string, instance: string | null) => invoke<Settings>("add_folder", { path, instance }),
   forget: (path: string) => invoke<Settings>("forget", { path }),
   openFolder: (path: string) => invoke<void>("open_folder", { path }),
+  share: (path: string) => invoke<{ listed: number; unknown: string[] }>("share", { path }),
+  unshare: (path: string, confirm: string) => invoke<void>("unshare", { path, confirm }),
+  installShared: (path: string) => invoke<void>("install_shared", { path }),
+  deleteServer: (path: string, confirm: string) => invoke<Settings>("delete_server", { path, confirm }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   pickJava: () => invoke<string | null>("pick_java"),
   load: () => invoke<Pack>("load"),

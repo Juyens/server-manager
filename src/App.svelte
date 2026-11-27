@@ -13,9 +13,14 @@
   import Network from "./lib/Network.svelte";
   import Rail from "./lib/Rail.svelte";
   import SettingsView from "./lib/Settings.svelte";
+  import TypedConfirm from "./lib/TypedConfirm.svelte";
   import { api } from "./lib/api";
   import { store } from "./lib/state.svelte";
-  import { plural } from "./lib/words";
+  import { last, plural } from "./lib/words";
+
+  // Forgetting can be about any server of the list; the rest, about the open one.
+  const forgetting = $derived(last(store.target ?? store.path ?? ""));
+  const named = $derived(last(store.path ?? ""));
 
   onMount(() => void store.start());
 
@@ -53,11 +58,35 @@
   <MemberDialog />
 {:else if store.dialog === "forget"}
   <Confirm
-    title={`¿Quitar ${store.item?.name ?? "este servidor"} de la lista?`}
+    title={`¿Quitar ${forgetting} de la lista?`}
     text="La carpeta y el mundo se quedan como están. Puedes volver a agregarla cuando quieras."
     no="Dejarlo"
     yes="Quitar de la lista"
     onyes={() => void store.forget()}
+  />
+{:else if store.dialog === "unshare"}
+  <TypedConfirm
+    title="¿Dejar de preparar para GitHub?"
+    text="Se borra align.json y las reglas del .gitignore que puso la app. Quien clone el repositorio ya no podrá instalar los mods y plugins en un paso, y los .jar dejan de quedar fuera del repositorio."
+    name={named}
+    yes="Dejar de preparar"
+    onyes={(typed) => void store.unshare(typed)}
+  />
+{:else if store.dialog === "delete"}
+  <TypedConfirm
+    title={`¿Eliminar ${named}?`}
+    text="La carpeta entera, con el mundo, las configs y los mods o plugins, se va a la Papelera de Windows y el servidor sale de la lista."
+    name={named}
+    yes="Eliminar servidor"
+    onyes={(typed) => void store.deleteServer(typed)}
+  />
+{:else if store.dialog === "unknown"}
+  <Confirm
+    title="Algunos no están en Modrinth ni en Hangar"
+    text={`No quedan en align.json, así que se suben al repositorio tal cual: ${store.unknown.join(", ")}.`}
+    no="Entendido"
+    yes=""
+    onyes={() => (store.dialog = null)}
   />
 {:else if store.dialog === "stop"}
   <Confirm title={`Hay ${players}`} text="El mundo se guarda antes de apagar." no="Dejarlo encendido" yes="Apagar y desconectar" onyes={() => store.stopServer()} />
