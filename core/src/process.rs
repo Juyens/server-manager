@@ -8,12 +8,46 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
+
 use crate::error::{At, Code, Error, Result};
 
 /// What the server prints once it accepts players.
 pub const READY: &str = "Done (";
 
 const SCRIPTS: [&str; 5] = ["start.bat", "start.cmd", "run.bat", "start.sh", "run.sh"];
+
+/// Launcher scripts in the folder: the usual names first, then any other.
+fn scripts(folder: &Path) -> Vec<String> {
+    let mut found: Vec<String> = SCRIPTS
+        .iter()
+        .filter(|n| folder.join(n).is_file())
+        .map(|n| (*n).to_owned())
+        .collect();
+    let mut others: Vec<String> = fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| is_script(n) && !found.contains(n))
+        .collect();
+    others.sort();
+    found.extend(others);
+
+    found
+}
+
+/// A launcher script's name, with nothing that could lead out of its folder.
+pub fn is_script(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+
+    [".bat", ".cmd", ".sh"]
+        .iter()
+        .any(|e| lower.ends_with(e) && lower.len() > e.len())
+        && name.len() <= 64
+        && !name.contains(['/', '\\', ':', '*', '?', '"', '<', '>', '|'])
+        && !name.starts_with('.')
+}
 
 #[derive(Debug, Clone)]
 pub struct Launch {
@@ -199,7 +233,7 @@ pub fn property(folder: &Path, key: &str) -> Option<String> {
 
 /// The jar an existing launcher script runs.
 pub fn script_jar(folder: &Path) -> Option<String> {
-    SCRIPTS.iter().find_map(|name| {
+    scripts(folder).iter().find_map(|name| {
         let text = fs::read_to_string(folder.join(name)).ok()?;
         let mut words = text.split_whitespace();
         words.find(|w| *w == "-jar")?;
@@ -218,10 +252,114 @@ pub fn accept_eula(folder: &Path) -> Result<()> {
     crate::util::write_fresh(&path, (lines.join("\n") + "\n").as_bytes())
 }
 
+/// Garbage collector tuning, as PaperMC's start script generator writes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Tuning {
+    None,
+    Aikar,
+    Velocity,
+}
+
+impl Tuning {
+    /// Aikar's flags suit game servers; a proxy has a set of its own.
+    pub fn for_proxy(proxy: bool) -> Self {
+        if proxy { Self::Velocity } else { Self::Aikar }
+    }
+
+    pub fn flags(self) -> &'static [&'static str] {
+        match self {
+            Self::None => &[],
+            Self::Aikar => &[
+                "-XX:+AlwaysPreTouch",
+                "-XX:+DisableExplicitGC",
+                "-XX:+ParallelRefProcEnabled",
+                "-XX:+PerfDisableSharedMem",
+                "-XX:+UnlockExperimentalVMOptions",
+                "-XX:+UseG1GC",
+                "-XX:G1HeapRegionSize=8M",
+                "-XX:G1HeapWastePercent=5",
+                "-XX:G1MaxNewSizePercent=40",
+                "-XX:G1MixedGCCountTarget=4",
+                "-XX:G1MixedGCLiveThresholdPercent=90",
+                "-XX:G1NewSizePercent=30",
+                "-XX:G1RSetUpdatingPauseTimePercent=5",
+                "-XX:G1ReservePercent=20",
+                "-XX:InitiatingHeapOccupancyPercent=15",
+                "-XX:MaxGCPauseMillis=200",
+                "-XX:MaxTenuringThreshold=1",
+                "-XX:SurvivorRatio=32",
+                "-Dusing.aikars.flags=https://mcflags.emc.gs",
+                "-Daikars.new.flags=true",
+            ],
+            Self::Velocity => &[
+                "-XX:+AlwaysPreTouch",
+                "-XX:+ParallelRefProcEnabled",
+                "-XX:+UnlockExperimentalVMOptions",
+                "-XX:+UseG1GC",
+                "-XX:G1HeapRegionSize=4M",
+                "-XX:MaxInlineLevel=15",
+            ],
+        }
+    }
+}
+
+/// A launcher script that starts the server the way the app does, for when
+/// it runs without the app. A `.sh` name makes one for Linux and macOS.
+pub fn start_script(name: &str, launch: &Launch, tuning: Tuning, restart: bool) -> String {
+    let windows = !name.ends_with(".sh");
+    let java = if windows {
+        format!("\"{}\"", launch.java.display())
+    } else {
+        "java".to_owned()
+    };
+    // Forge and NeoForge keep one arguments file for each system.
+    let args: Vec<String> = launch
+        .args
+        .iter()
+        .map(|a| {
+            if windows {
+                a.clone()
+            } else {
+                a.replace("win_args.txt", "unix_args.txt")
+            }
+        })
+        .collect();
+    let memory = format!("-Xms{0}M -Xmx{0}M", launch.memory_mb);
+    let command = [java]
+        .into_iter()
+        .chain(launch.pre.iter().cloned())
+        .chain([memory])
+        .chain(tuning.flags().iter().map(|f| (*f).to_owned()))
+        .chain(args)
+        .collect::<Vec<_>>()
+        .join(" ");
+
+    // Started from anywhere, it still runs in its own folder.
+    match (windows, restart) {
+        (true, false) => format!("@echo off\r\ncd /d \"%~dp0\"\r\n\r\n{command}\r\n\r\npause\r\n"),
+        (true, true) => format!(
+            "@echo off\r\ncd /d \"%~dp0\"\r\n\r\n:start\r\n{command}\r\n\r\necho Server restarting...\r\necho Press CTRL + C to stop.\r\ngoto :start\r\n"
+        ),
+        (false, false) => format!("#!/usr/bin/env sh\ncd \"$(dirname \"$0\")\"\n\n{command}\n"),
+        (false, true) => format!(
+            "#!/usr/bin/env sh\ncd \"$(dirname \"$0\")\"\n\nwhile [ true ]; do\n    {command}\n    echo Server restarting...\n    echo Press CTRL + C to stop.\ndone\n"
+        ),
+    }
+}
+
+/// The launcher script the folder has, by the names the app looks for.
+pub fn find_script(folder: &Path) -> Option<(String, String)> {
+    scripts(folder).into_iter().find_map(|name| {
+        let text = fs::read_to_string(folder.join(&name)).ok()?;
+        Some((name, text))
+    })
+}
+
 /// The JVM flags an existing launcher script uses, so tuning is not lost.
 /// Memory is left out: the app has its own setting.
 pub fn script_flags(folder: &Path) -> Vec<String> {
-    for name in SCRIPTS {
+    for name in scripts(folder) {
         let Ok(text) = fs::read_to_string(folder.join(name)) else {
             continue;
         };
@@ -243,6 +381,71 @@ pub fn script_flags(folder: &Path) -> Vec<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn launch(args: &[&str]) -> Launch {
+        Launch {
+            java: PathBuf::from(r"C:\Java\bin\java.exe"),
+            folder: PathBuf::new(),
+            pre: Vec::new(),
+            memory_mb: 4096,
+            flags: Vec::new(),
+            args: args.iter().map(|a| (*a).to_owned()).collect(),
+            stop: "stop".into(),
+        }
+    }
+
+    #[test]
+    fn a_windows_script_runs_where_it_lives_with_the_chosen_flags() {
+        let text = start_script(
+            "start.bat",
+            &launch(&["-jar", "paper.jar", "nogui"]),
+            Tuning::Aikar,
+            false,
+        );
+
+        assert!(text.starts_with("@echo off\r\ncd /d \"%~dp0\"\r\n"));
+        assert!(text.contains(r#""C:\Java\bin\java.exe" -Xms4096M -Xmx4096M -XX:+AlwaysPreTouch"#));
+        assert!(text.contains("-Daikars.new.flags=true -jar paper.jar nogui\r\n\r\npause"));
+    }
+
+    #[test]
+    fn a_shell_script_restarts_and_takes_the_unix_arguments() {
+        let text = start_script(
+            "start.sh",
+            &launch(&["@libraries/net/neoforged/neoforge/1/win_args.txt", "nogui"]),
+            Tuning::None,
+            true,
+        );
+
+        assert!(text.starts_with("#!/usr/bin/env sh\n"));
+        assert!(text.contains(
+            "while [ true ]; do\n    java -Xms4096M -Xmx4096M @libraries/net/neoforged/neoforge/1/unix_args.txt nogui\n"
+        ));
+    }
+
+    #[test]
+    fn a_written_script_gives_its_flags_back() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join("start.bat"),
+            start_script("start.bat", &launch(&["-jar", "velocity.jar"]), Tuning::Velocity, true),
+        )
+        .unwrap();
+
+        assert_eq!(script_flags(dir.path()), Tuning::Velocity.flags());
+        assert_eq!(find_script(dir.path()).unwrap().0, "start.bat");
+    }
+
+    #[test]
+    fn a_renamed_script_is_still_found() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("iniciar.bat"), "java -XX:+UseG1GC -jar paper.jar").unwrap();
+
+        assert_eq!(find_script(dir.path()).unwrap().0, "iniciar.bat");
+        assert_eq!(script_jar(dir.path()).as_deref(), Some("paper.jar"));
+        assert!(is_script("Start Server.cmd"));
+        assert!(!is_script("../start.bat") && !is_script(".bat") && !is_script("start.exe"));
+    }
 
     #[test]
     fn color_codes_are_left_out() {

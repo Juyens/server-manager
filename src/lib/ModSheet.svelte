@@ -120,7 +120,7 @@
         </div>
 
         {#if m.configs.length > 0}
-          <ConfigEditor mod={m} />
+          <ConfigEditor configs={m.configs} />
         {:else}
           <p class="soft">{t(store.plugins ? "Este plugin no tiene configs o aún no las creó: arranca el servidor una vez." : "Este mod no tiene configs.")}</p>
         {/if}

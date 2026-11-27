@@ -13,7 +13,12 @@ export interface Placed {
 export interface ConfigRef {
   root: Root;
   file: string;
+  /** Under the server's own folder, like server.properties, not its config folder. */
+  top?: boolean;
 }
+
+/** Garbage collector flags for a start script, as PaperMC's generator offers them. */
+export type Tuning = "none" | "aikar" | "velocity";
 
 export interface Mod {
   id: string;
@@ -205,6 +210,10 @@ export const api = {
   load: () => invoke<Pack>("load"),
   online: () => invoke<Online>("online"),
   icons: () => invoke<Record<string, string>>("icons"),
+  serverFiles: () => invoke<ConfigRef[]>("server_files"),
+  startScript: () => invoke<{ name: string | null; content: string | null; tuning: Tuning }>("start_script"),
+  makeStartScript: (name: string, tuning: Tuning, restart: boolean) => invoke<string>("make_start_script", { name, tuning, restart }),
+  saveStartScript: (old: string | null, name: string, content: string) => invoke<void>("save_start_script", { old, name, content }),
   openConfig: (at: ConfigRef) => invoke<Document>("open_config", { at }),
   search: (text: string) => invoke<Hit[]>("search", { text }),
   apply: (changes: Change[]) => invoke<Applied>("apply", { changes }),

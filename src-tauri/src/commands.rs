@@ -19,6 +19,7 @@ use smm_core::network::{self, Member, Network};
 use smm_core::pack::{Pack, Root, ServerInfo, jar_path};
 use smm_core::plan::{Change, Planner};
 use smm_core::platform::Platform;
+use smm_core::process::Tuning;
 use smm_core::settings::{self, Entry, Settings};
 use smm_core::sources::Sources;
 use smm_core::trial::{self, Outcome};
@@ -231,6 +232,75 @@ pub fn forget(app: State<App>, path: PathBuf) -> Result<Settings> {
             s.current = s.servers.first().map(|e| e.path.clone());
         }
     })
+}
+
+/// The open server's own settings files that its folder has.
+#[tauri::command(async)]
+pub fn server_files(app: State<App>) -> Result<Vec<ConfigRef>> {
+    Ok(config::server_files(&app.current()?))
+}
+
+#[derive(Serialize)]
+pub struct Script {
+    /// The script the folder has, if any.
+    name: Option<String>,
+    content: Option<String>,
+    /// The flags that suit this kind of server.
+    tuning: Tuning,
+}
+
+#[tauri::command(async)]
+pub fn start_script(app: State<App>) -> Result<Script> {
+    let path = app.current()?;
+    let info = ServerInfo::read(&path)?;
+    let found = process::find_script(&path);
+
+    Ok(Script {
+        name: found.as_ref().map(|(name, _)| name.clone()),
+        content: found.map(|(_, text)| text),
+        tuning: Tuning::for_proxy(info.platform.proxy()),
+    })
+}
+
+/// A launcher script for the open server, as the app would start it.
+#[tauri::command(async)]
+pub fn make_start_script(app: State<App>, name: String, tuning: Tuning, restart: bool) -> Result<String> {
+    let path = app.current()?;
+    let roots = app.settings().roots(Some(&path))?;
+    let info = ServerInfo::read(&path)?;
+    let launch = app.launch(&roots, &info)?;
+
+    Ok(process::start_script(&name, &launch, tuning, restart))
+}
+
+/// Write the launcher script. Saved under a new name, it replaces the old one.
+#[tauri::command(async)]
+pub fn save_start_script(app: State<App>, old: Option<String>, name: String, content: String) -> Result<()> {
+    let folder = app.current()?;
+
+    if !process::is_script(&name) || old.as_deref().is_some_and(|o| !process::is_script(o)) {
+        return Err(Error::new(Code::BadConfig, name));
+    }
+
+    // Windows wants CRLF in a batch file; a shell wants LF.
+    let lf = content.replace("\r\n", "\n");
+    let text = if name.to_ascii_lowercase().ends_with(".sh") {
+        lf
+    } else {
+        lf.replace('\n', "\r\n")
+    };
+    let path = folder.join(&name);
+    fs::write(&path, text).map_err(|e| Error::io(&path, &e))?;
+
+    if let Some(old) = old.filter(|o| *o != name) {
+        let before = folder.join(old);
+
+        if before.is_file() {
+            fs::remove_file(&before).map_err(|e| Error::io(&before, &e))?;
+        }
+    }
+
+    Ok(())
 }
 
 /// Start keeping the server's mods or plugins in a manifest, and their jars out of git.

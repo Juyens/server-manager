@@ -24,7 +24,7 @@ import {
 import { t } from "./i18n.svelte";
 import { failure, plural, takesPlugins } from "./words";
 
-export type View = "servers" | "mods" | "network" | "console" | "settings";
+export type View = "servers" | "mods" | "configs" | "network" | "console" | "settings";
 
 /** What one mod is waiting to have done to it. */
 export type Pending =
@@ -65,7 +65,7 @@ const LOG_LIMIT = 2000;
 const NOTHING: Online = { updates: {}, both: [], projects: {}, icons: {} };
 const STOPPED: Status = { phase: "stopped", players: [], cause: null };
 
-export const fileKey = (at: ConfigRef) => `${at.root}:${at.file}`;
+export const fileKey = (at: ConfigRef) => `${at.root}:${at.top ? "/" : ""}${at.file}`;
 export const fieldKey = (f: { section: string; key: string }) => `${f.section}\n${f.key}`;
 
 class Store {

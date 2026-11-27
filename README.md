@@ -5,7 +5,8 @@ Manage Minecraft servers, their mods or plugins, and Velocity networks from one 
 - Paper, Purpur and Folia with plugins; Fabric, Forge and NeoForge with mods; Velocity as a proxy. The kind is read from the folder, nothing to set.
 - Add, remove, and update plugins from Hangar and Modrinth, and mods from Modrinth, with their dependencies.
 - For mods, keep a Modrinth App instance in step with the server: see what differs and choose which version stays.
-- Edit configs as options. Only the value you change is rewritten: comments and order stay.
+- Edit configs as options, the server's own too (`server.properties`, `bukkit.yml`, `spigot.yml`, Paper's and Purpur's, `velocity.toml`). Only the value you change is rewritten: comments and order stay.
+- Write a start script to run the server without the app, with the flags PaperMC's generator offers (Aikar's, Velocity's or none), auto-restart, and any name ending in `.bat`, `.cmd` or `.sh`. The app starts the server with the script's flags too.
 - Try every change on a copy of the server before touching the real one. If the copy does not start, it says which mod or plugin is to blame.
 - Create a server of any of those kinds, downloaded from its official source and checked against its hash.
 - Create a network: a Velocity proxy with Paper servers behind it, already linked with modern forwarding.
@@ -17,7 +18,7 @@ The interface is in Spanish or English, chosen in the settings. Every text is wr
 
 ## Sharing a server through git
 
-"Preparar para GitHub" in a server's settings writes `align.json` next to it: every mod or plugin with the exact version and the source it comes from, Modrinth or Hangar. Hangar has no lookup by hash, so a jar is found there by its name and checked by its SHA-256. The app also keeps a block in `.gitignore` that leaves jars, worlds, logs and libraries out, and lets back in the jars no source knows, so the repository still holds them.
+"Preparar para GitHub" in a server's settings writes `align.json` next to it: the server and its exact build, and every mod or plugin with the exact version and the source it comes from, Modrinth or Hangar. Hangar has no lookup by hash, so a jar is found there by its name and checked by its SHA-256. The app also keeps a block in `.gitignore` that leaves jars, worlds, logs and libraries out, and lets back in the jars no source knows, so the repository still holds them.
 
 Someone who clones the repository adds the folder; the app sees `align.json` and installs the server and everything it lists in one step. The list follows every change applied in the app. Turning the option off, which asks for the server's name, deletes `align.json` and the app's block.
 

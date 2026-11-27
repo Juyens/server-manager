@@ -87,9 +87,24 @@ impl Manifest {
             schema: SCHEMA,
             platform: info.platform,
             minecraft: info.minecraft.clone(),
-            loader: info.loader.clone(),
+            loader: pin(info),
             content: Vec::new(),
         }
+    }
+}
+
+/// What installs the same server jar again: the loader's or proxy's version,
+/// or for Paper, Purpur and Folia the build in the jar's name.
+fn pin(info: &ServerInfo) -> String {
+    let build = || {
+        let stem = info.launcher.strip_suffix(".jar")?;
+        let (_, build) = stem.rsplit_once('-')?;
+        build.bytes().all(|b| b.is_ascii_digit()).then(|| build.to_owned())
+    };
+
+    match info.platform {
+        Platform::Paper | Platform::Purpur | Platform::Folia => build().unwrap_or_default(),
+        _ => info.loader.clone(),
     }
 }
 
@@ -308,6 +323,24 @@ mod tests {
                 number: "5.5.71".into(),
             }],
         }
+    }
+
+    #[test]
+    fn paper_builds_are_pinned_by_the_jar_name() {
+        let info = |platform, launcher: &str, loader: &str| ServerInfo {
+            name: String::new(),
+            platform,
+            minecraft: "26.2".into(),
+            loader: loader.into(),
+            launcher: launcher.into(),
+            pre: Vec::new(),
+            args: Vec::new(),
+        };
+
+        assert_eq!(pin(&info(Platform::Paper, "paper-26.2-135.jar", "")), "135");
+        assert_eq!(pin(&info(Platform::Purpur, "purpur-26.2-2633.jar", "")), "2633");
+        assert_eq!(pin(&info(Platform::Paper, "server.jar", "")), "");
+        assert_eq!(pin(&info(Platform::Fabric, "fabric-server.jar", "0.20.1")), "0.20.1");
     }
 
     #[test]

@@ -267,11 +267,15 @@ fn fill(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<()> {
         .as_array()
         .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &version))?;
     let stable = |b: &&Value| matches!(b.get("channel").and_then(Value::as_str), Some("STABLE" | "RECOMMENDED"));
-    let build = builds
-        .iter()
-        .find(stable)
-        .or_else(|| builds.first())
-        .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &version))?;
+    // A game server's loader field pins its build, to install the same jar again.
+    let pinned = (!plan.platform.proxy() && !plan.loader.is_empty()).then_some(plan.loader.as_str());
+    let build = match pinned {
+        Some(id) => builds
+            .iter()
+            .find(|b| b.get("id").and_then(Value::as_u64).is_some_and(|n| id.parse() == Ok(n))),
+        None => builds.iter().find(stable).or_else(|| builds.first()),
+    }
+    .ok_or_else(|| Error::new(Code::NoCompatibleVersion, format!("{version} {}", plan.loader)))?;
     let file = build
         .get("downloads")
         .and_then(|d| d.get("server:default"))
@@ -326,15 +330,19 @@ fn velocity_version(fetch: &dyn Fetch) -> Result<String> {
 }
 
 fn purpur(fetch: &dyn Fetch, plan: &Blueprint, folder: &Path) -> Result<()> {
-    let latest = fetch.json(&format!("{PURPUR}/{}/latest", plan.minecraft), None)?;
-    let build = latest
-        .get("build")
-        .and_then(|b| {
-            b.as_str()
-                .map(str::to_owned)
-                .or_else(|| b.as_u64().map(|n| n.to_string()))
-        })
-        .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?;
+    let build = if plan.loader.is_empty() {
+        let latest = fetch.json(&format!("{PURPUR}/{}/latest", plan.minecraft), None)?;
+        latest
+            .get("build")
+            .and_then(|b| {
+                b.as_str()
+                    .map(str::to_owned)
+                    .or_else(|| b.as_u64().map(|n| n.to_string()))
+            })
+            .ok_or_else(|| Error::new(Code::NoCompatibleVersion, &plan.minecraft))?
+    } else {
+        plan.loader.clone()
+    };
     let url = format!("{PURPUR}/{}/{build}/download", plan.minecraft);
 
     // Purpur publishes only an MD5, which cannot vouch for a file.

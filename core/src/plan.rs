@@ -116,7 +116,7 @@ impl Planner<'_> {
                 Change::Side { id, side } => self.relocate(self.pack.get(id)?, *side, &mut ops)?,
                 Change::Config { at, edit } => ops.push(Op::Write {
                     root: at.root,
-                    rel: format!("{}/{}", self.roots.config(at.root), at.file),
+                    rel: at.rel(self.roots),
                     bytes: config::edited(self.roots, at, edit)?,
                 }),
             }

@@ -1,10 +1,10 @@
 <script lang="ts">
-  import { api, type Document, type Field, type Mod, type Scalar } from "./api";
+  import { api, type ConfigRef, type Document, type Field, type Scalar } from "./api";
   import { fieldKey, fileKey, store } from "./state.svelte";
   import { t } from "./i18n.svelte";
   import { failure, human } from "./words";
 
-  let { mod }: { mod: Mod } = $props();
+  let { configs }: { configs: ConfigRef[] } = $props();
 
   // Files with hundreds of options are easier as text than as a wall of fields.
   const MAX_FIELDS = 200;
@@ -14,7 +14,7 @@
   let doc = $state.raw<Document | null>(null);
   let error = $state("");
 
-  const at = $derived(mod.configs[Math.min(index, mod.configs.length - 1)]);
+  const at = $derived(configs[Math.min(index, configs.length - 1)]);
   const edit = $derived(at ? store.edits[fileKey(at)] : undefined);
   const simple = $derived(doc !== null && doc.fields.length > 0 && doc.fields.length <= MAX_FIELDS);
   const asText = $derived(!simple || wantsText || edit?.text != null);
@@ -59,9 +59,9 @@
 </script>
 
 <div class="bar">
-  {#if mod.configs.length > 1}
+  {#if configs.length > 1}
     <select aria-label={t("Archivo")} bind:value={index}>
-      {#each mod.configs as c, i (fileKey(c))}<option value={i}>{c.file}{c.root === "instance" ? ` (${t("instancia")})` : ""}</option>{/each}
+      {#each configs as c, i (fileKey(c))}<option value={i}>{c.file}{c.root === "instance" ? ` (${t("instancia")})` : ""}</option>{/each}
     </select>
   {:else if at}
     <span class="soft mono selectable">{at.file}</span>

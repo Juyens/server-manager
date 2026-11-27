@@ -33,6 +33,45 @@ pub struct ConfigRef {
     pub root: Root,
     /// Path under the config folder, with forward slashes.
     pub file: String,
+    /// Under the server's own folder instead, like `server.properties`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub top: bool,
+}
+
+impl ConfigRef {
+    /// The file's path from the root it lives in.
+    pub fn rel(&self, roots: &Roots) -> String {
+        if self.top {
+            self.file.clone()
+        } else {
+            format!("{}/{}", roots.config(self.root), self.file)
+        }
+    }
+}
+
+/// The server's own settings files, the most edited first. Only the ones the
+/// folder has are offered.
+const SERVER_FILES: &[&str] = &[
+    "server.properties",
+    "velocity.toml",
+    "bukkit.yml",
+    "spigot.yml",
+    "config/paper-global.yml",
+    "config/paper-world-defaults.yml",
+    "purpur.yml",
+    "commands.yml",
+];
+
+pub fn server_files(server: &Path) -> Vec<ConfigRef> {
+    SERVER_FILES
+        .iter()
+        .filter(|f| server.join(f).is_file())
+        .map(|f| ConfigRef {
+            root: Root::Server,
+            file: (*f).to_owned(),
+            top: true,
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -97,7 +136,7 @@ pub fn path(roots: &Roots, at: &ConfigRef) -> Result<PathBuf> {
         return Err(Error::new(Code::BadConfig, &at.file));
     }
 
-    Ok(roots.path(at.root)?.join(roots.config(at.root)).join(&at.file))
+    Ok(roots.path(at.root)?.join(at.rel(roots)))
 }
 
 pub fn open(roots: &Roots, at: &ConfigRef) -> Result<Document> {
@@ -535,6 +574,7 @@ pub fn attach(roots: &Roots, mods: &mut [Mod]) -> Result<()> {
                 mods[i].configs.push(ConfigRef {
                     root,
                     file: file.clone(),
+                    top: false,
                 });
                 seen.push(file);
             }
@@ -750,9 +790,22 @@ mod tests {
             let at = ConfigRef {
                 root: Root::Server,
                 file: file.into(),
+                top: false,
             };
             assert_eq!(path(&roots, &at).unwrap_err().code, Code::BadConfig, "{file}");
         }
+    }
+
+    #[test]
+    fn server_files_live_in_the_server_folder() {
+        let (dir, roots) = folders();
+        fs::write(roots.server.join("server.properties"), "server-port=25565\n").unwrap();
+        let files = server_files(&roots.server);
+
+        assert_eq!(files.len(), 1);
+        assert_eq!(path(&roots, &files[0]).unwrap(), roots.server.join("server.properties"));
+        assert_eq!(files[0].rel(&roots), "server.properties");
+        drop(dir);
     }
 
     #[test]

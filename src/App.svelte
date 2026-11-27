@@ -4,6 +4,7 @@
   import AddDialog from "./lib/AddDialog.svelte";
   import ApplyBar from "./lib/ApplyBar.svelte";
   import Confirm from "./lib/Confirm.svelte";
+  import Configs from "./lib/Configs.svelte";
   import Console from "./lib/Console.svelte";
   import CreateDialog from "./lib/CreateDialog.svelte";
   import Library from "./lib/Library.svelte";
@@ -31,7 +32,7 @@
 {#if store.ready}
   <div class="app">
     <Rail />
-    <div class="body" class:mail={store.view === "mods" && store.pack}>
+    <div class="body" class:mail={(store.view === "mods" || store.view === "configs") && store.pack}>
       {#if store.view === "settings"}
         <SettingsView />
       {:else if store.view === "servers" || (!store.pack && !store.loading)}
@@ -41,6 +42,8 @@
       {:else if store.view === "mods"}
         <ModList />
         <ModSheet />
+      {:else if store.view === "configs"}
+        <Configs />
       {:else if store.view === "network"}
         <Network />
       {:else}

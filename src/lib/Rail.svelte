@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { LayoutList, Network, Play, Puzzle, Settings2, Square, Terminal } from "@lucide/svelte";
+  import { FileCog, LayoutList, Network, Play, Puzzle, Settings2, Square, Terminal } from "@lucide/svelte";
 
   import { t } from "./i18n.svelte";
   import { store, type View } from "./state.svelte";
@@ -11,6 +11,7 @@
       ? [
           ["servers", LayoutList, "Servidores"],
           ["mods", Puzzle, store.plugins ? "Plugins" : "Mods"],
+          ["configs", FileCog, "Configs"],
           ...(linkable ? [["network", Network, "Network"] as [View, typeof Puzzle, string]] : []),
           ["console", Terminal, "Consola"],
           ["settings", Settings2, "Ajustes"],
