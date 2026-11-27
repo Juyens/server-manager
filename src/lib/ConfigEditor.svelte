@@ -66,7 +66,7 @@
   {:else if at}
     <span class="soft mono selectable">{at.file}</span>
   {/if}
-  {#if simple}<button class="quiet" onclick={toggle}>{t(asText ? "Ver opciones" : "Ver texto")}</button>{/if}
+  {#if simple}<button class="quiet" onclick={toggle}>{t(asText ? "Editar con opciones" : "Editar como texto")}</button>{/if}
 </div>
 
 {#if error}

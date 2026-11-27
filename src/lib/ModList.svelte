@@ -20,7 +20,7 @@
       case "half":
         return { Icon: TriangleAlert, tone: "warn", text: t("Falta en un lado") };
       case "update":
-        return { Icon: ArrowUp, tone: "accent", text: t("Hay una versión nueva") };
+        return { Icon: ArrowUp, tone: "accent", text: t("Actualización disponible") };
       default:
         return null;
     }
@@ -69,7 +69,7 @@
     {/if}
     {#if store.groups.attention.length > 0 || store.additions.length > 0}
       <div class="head">
-        <h3 class="soft">{t("Por atender")}</h3>
+        <h3 class="soft">{t("Requieren atención")}</h3>
         {#if store.updatable.length > 1 && !store.query}
           <button class="quiet" onclick={() => store.updateAll()}><ArrowUp size={15} aria-hidden="true" />{t("Actualizar {n}", { n: store.updatable.length })}</button>
         {/if}
@@ -84,7 +84,7 @@
       {#each store.groups.attention as m (m.id)}{@render item(m)}{/each}
     {/if}
     {#if store.groups.fine.length > 0}
-      {#if store.groups.attention.length > 0 || store.additions.length > 0}<div class="head"><h3 class="soft">{t("Al día")}</h3></div>{/if}
+      {#if store.groups.attention.length > 0 || store.additions.length > 0}<div class="head"><h3 class="soft">{t("Actualizados")}</h3></div>{/if}
       {#each store.groups.fine as m (m.id)}{@render item(m)}{/each}
     {/if}
     {#if order.length === 0 && store.additions.length === 0}

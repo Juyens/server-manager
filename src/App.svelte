@@ -61,7 +61,7 @@
   <Confirm
     title={t("¿Quitar {n} de la lista?", { n: forgetting })}
     text={t("La carpeta y el mundo se quedan como están. Puedes volver a agregarla cuando quieras.")}
-    no={t("Dejarlo")}
+    no={t("Cancelar")}
     yes={t("Quitar de la lista")}
     onyes={() => void store.forget()}
   />
@@ -85,19 +85,19 @@
   <Confirm
     title={t("Algunos no están en Modrinth ni en Hangar")}
     text={t("No quedan en align.json, así que se suben al repositorio tal cual: {n}.", { n: store.unknown.join(", ") })}
-    no={t("Entendido")}
+    no={t("Aceptar")}
     yes=""
     onyes={() => (store.dialog = null)}
   />
 {:else if store.dialog === "stop"}
-  <Confirm title={t("Hay {n}", { n: players })} text={t("El mundo se guarda antes de apagar.")} no={t("Dejarlo encendido")} yes={t("Apagar y desconectar")} onyes={() => store.stopServer()} />
+  <Confirm title={t("Hay {n}", { n: players })} text={t("El mundo se guarda antes de apagar.")} no={t("Cancelar")} yes={t("Apagar y desconectar")} onyes={() => store.stopServer()} />
 {:else if store.dialog === "apply"}
-  <Confirm title={t("Hay {n}", { n: players })} text={t("Para cambiar mods hay que apagar el servidor.")} no={t("Ahora no")} yes={t("Apagar y aplicar")} onyes={() => store.apply()} />
+  <Confirm title={t("Hay {n}", { n: players })} text={t("Para cambiar mods hay que apagar el servidor.")} no={t("Cancelar")} yes={t("Apagar y aplicar")} onyes={() => store.apply()} />
 {:else if store.dialog === "close"}
   <Confirm
     title={t(store.step !== null ? "Se están aplicando cambios" : "El servidor está encendido")}
     text={t(store.step !== null ? "Si cierras ahora se cancelan y no se cambia nada." : "El mundo se guarda antes de cerrar.")}
-    no={t("Seguir aquí")}
+    no={t("Cancelar")}
     yes={t(store.step !== null ? "Cancelar y cerrar" : "Apagar y cerrar")}
     onyes={() => void store.run(() => api.quit())}
   />

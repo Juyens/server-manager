@@ -135,8 +135,8 @@
         <input id="name" bind:value={name} spellcheck="false" autocomplete="off" />
       </div>
       <div class="field">
-        <span><span class="label">{t("Dentro de")}</span><span class="soft mono">{parent || t("Elige una carpeta")}</span></span>
-        <button type="button" onclick={pick}>{t("Elegir carpeta")}</button>
+        <span><span class="label">{t("Ubicación")}</span><span class="soft mono">{parent || t("Elige una carpeta")}</span></span>
+        <button type="button" onclick={pick}>{t("Examinar…")}</button>
       </div>
       {#if network}
         <div class="field">
@@ -145,7 +145,7 @@
         </div>
       {/if}
       <div class="field">
-        <label for="port">{t(network ? "Puerto para entrar" : "Puerto")}</label>
+        <label for="port">{t(network ? "Puerto de conexión" : "Puerto")}</label>
         <input id="port" type="number" min="1" max="65535" bind:value={port} />
       </div>
       <div class="field">
@@ -160,13 +160,13 @@
     {#if busy}
       <div class="row status" role="status">
         <span class="spin"><LoaderCircle size={18} aria-hidden="true" /></span>
-        <span class="grow">{store.making ? `${t(STEPS[store.making.step] ?? store.making.step)}: ${store.making.name}` : t("Empezando")}</span>
+        <span class="grow">{store.making ? `${t(STEPS[store.making.step] ?? store.making.step)}: ${store.making.name}` : t("Preparando…")}</span>
         <button type="button" class="quiet" onclick={() => api.cancel()}>{t("Cancelar")}</button>
       </div>
     {:else}
       {#if error || (wrong && name)}<p class="bad selectable" role="alert">{error || wrong}</p>{/if}
       <div class="row end">
-        <button type="button" onclick={() => (store.dialog = null)}>{t("Ahora no")}</button>
+        <button type="button" onclick={() => (store.dialog = null)}>{t("Cancelar")}</button>
         <button class="primary" disabled={!ready}>{t("Crear")}</button>
       </div>
     {/if}

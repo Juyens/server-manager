@@ -71,7 +71,7 @@
       <div class="field">
         <label for="own-memory">{t("Memoria")}</label>
         <select id="own-memory" value={own ?? ""} onchange={memory}>
-          <option value="">{t(store.proxy ? "Automática" : "Como todos")} ({gb(shared)})</option>
+          <option value="">{t("Predeterminado")} ({gb(shared)})</option>
           {#each [1, ...MEMORY] as n (n)}<option value={n * 1024}>{n} GB</option>{/each}
         </select>
       </div>
@@ -88,7 +88,7 @@
         <select id="instance" value={store.instance ?? ""} onchange={instance}>
           <option value="">{t("Ninguna")}</option>
           {#each instances as path (path)}<option value={path}>{last(path)}</option>{/each}
-          <option value={OTHER}>{t("Elegir otra…")}</option>
+          <option value={OTHER}>{t("Examinar…")}</option>
         </select>
       </div>
     {/if}
@@ -96,7 +96,7 @@
       <div class="field">
         <label for="share">
           <span class="label">{t("Preparar para GitHub")}</span>
-          <span class="soft">{t(store.plugins ? "Anota los plugins en align.json y deja los .jar fuera del repositorio." : "Anota los mods en align.json y deja los .jar fuera del repositorio.")}</span>
+          <span class="soft">{t(store.plugins ? "Guarda la lista de plugins en align.json y deja los .jar fuera del repositorio." : "Guarda la lista de mods en align.json y deja los .jar fuera del repositorio.")}</span>
         </label>
         <input id="share" class="switch" type="checkbox" role="switch" checked={isShared} onchange={share} />
       </div>
@@ -121,13 +121,13 @@
     <select id="java" value={store.settings.java ?? ""} onchange={java}>
       <option value="">{t("Automático")}</option>
       {#if store.settings.java}<option value={store.settings.java}>{store.settings.java}</option>{/if}
-      <option value={OTHER}>{t("Elegir otro…")}</option>
+      <option value={OTHER}>{t("Examinar…")}</option>
     </select>
   </div>
   <div class="field">
     <label for="theme">{t("Tema")}</label>
     <select id="theme" bind:value={theme} onchange={() => applyTheme(theme)}>
-      <option value="auto">{t("Como Windows")}</option>
+      <option value="auto">{t("Usar la configuración del sistema")}</option>
       <option value="light">{t("Claro")}</option>
       <option value="dark">{t("Oscuro")}</option>
     </select>
@@ -140,7 +140,7 @@
     </select>
   </div>
   <div class="field">
-    <label for="beta">{t("Ofrecer versiones beta")}</label>
+    <label for="beta">{t("Incluir versiones beta")}</label>
     <input id="beta" class="switch" type="checkbox" role="switch" checked={store.settings.beta} onchange={(e) => store.save({ ...store.settings, beta: e.currentTarget.checked })} />
   </div>
 </main>

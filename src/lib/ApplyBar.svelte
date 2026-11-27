@@ -52,7 +52,7 @@
     {:else if needed && !store.mods.some((m) => m.id === needed)}
       <button class="primary" onclick={() => store.findOnModrinth(needed, dependent?.side)}>{t("Agregar {n}", { n: needed })}</button>
     {/if}
-    {#if store.failed && !culprit}<button onclick={() => (store.failed = null)}>{t("Entendido")}</button>{/if}
+    {#if store.failed && !culprit}<button onclick={() => (store.failed = null)}>{t("Aceptar")}</button>{/if}
   </div>
 {:else if store.count > 0}
   <div class="bar">

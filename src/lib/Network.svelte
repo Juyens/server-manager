@@ -74,7 +74,7 @@
     <h1>{last(store.path?.replace(/[\\/]proxy[\\/]?$/, "") ?? "")}</h1>
 
     <div class="field">
-      <label for="bind">{t("Puerto para entrar")}</label>
+      <label for="bind">{t("Puerto de conexión")}</label>
       <input id="bind" type="number" min="1" max="65535" value={port} disabled={store.live} onchange={bind} />
     </div>
     <div class="field">
@@ -91,7 +91,7 @@
     {#if renewing}
       <p class="note row wrap">
         <span class="grow">{t("Los servidores de otras PC dejarán de entrar hasta que les pongas el código nuevo.")}</span>
-        <button onclick={() => (renewing = false)}>{t("No cambiar")}</button>
+        <button onclick={() => (renewing = false)}>{t("Cancelar")}</button>
         <button class="stop" onclick={renew}>{t("Cambiar código")}</button>
       </p>
     {/if}
@@ -114,11 +114,11 @@
             {#if m.path}<button class="link name" onclick={() => store.open(m.path!)}>{m.name}</button>{:else}<span class="name">{m.name}</span>{/if}
             {#if m.path}<span class="soft">{t("Esta PC")}</span>{:else}<span class="soft mono">{m.address.replace(/:\d+$/, "")}</span>{/if}
           </span>
-          <button class="icon quiet" class:on={isFirst} aria-pressed={isFirst} aria-label={t("Entrar primero a {n}", { n: m.name })} title={t(isFirst ? "Aquí entran los jugadores" : "Que los jugadores entren aquí")} onclick={() => first(m.name)}>
+          <button class="icon quiet" class:on={isFirst} aria-pressed={isFirst} aria-label={t("Establecer {n} como predeterminado", { n: m.name })} title={t(isFirst ? "Servidor predeterminado" : "Establecer como predeterminado")} onclick={() => first(m.name)}>
             <Star size={16} aria-hidden="true" />
           </button>
           <input class="port" type="number" min="1" max="65535" aria-label={t("Puerto de {n}", { n: m.name })} value={Number(m.address.split(":").at(-1))} disabled={phase !== "stopped" && phase !== "crashed"} onchange={(e) => move(m.name, e)} />
-          <button class="icon quiet" aria-label={t("Sacar {n} de la network", { n: m.name })} title={t("Sacar de la network")} onclick={() => remove(m.name, m.path)}>
+          <button class="icon quiet" aria-label={t("Quitar {n} de la network", { n: m.name })} title={t("Quitar de la network")} onclick={() => remove(m.name, m.path)}>
             <Trash2 size={16} aria-hidden="true" />
           </button>
         </div>
@@ -151,7 +151,7 @@
         {#if store.pack?.info.platform === "fabric"}
           <p class="soft">En Fabric hace falta el mod FabricProxy-Lite. <button type="button" class="link" onclick={() => store.findOnModrinth("FabricProxy-Lite")}>Agregarlo</button></p>
         {/if}
-        <button class="primary" disabled={code.trim().length < 8 || store.live}>{t(store.item?.linked ? "Cambiar código" : "Unir")}</button>
+        <button class="primary" disabled={code.trim().length < 8 || store.live}>{t(store.item?.linked ? "Cambiar código" : "Unirse a la network")}</button>
       </form>
     {/if}
   {/if}

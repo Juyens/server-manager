@@ -34,7 +34,7 @@
       <Download size={14} aria-hidden="true" />
       <span class="name" class:inside>{i.name}</span>
       {#if store.installing === i.path}
-        <span class="soft wide busy" role="status">{store.making ? `${t(STEPS[store.making.step] ?? "Instalando")} ${store.making.name}` : t("Empezando")}</span>
+        <span class="soft wide busy" role="status">{store.making ? `${t(STEPS[store.making.step] ?? "Instalando")} ${store.making.name}` : t("Preparando…")}</span>
       {:else}
         <span class="soft wide">{t("{server}, sin instalar", { server: `${PLATFORMS[i.shared.platform]} ${i.shared.minecraft}`.trim() })}</span>
         <button class="primary" disabled={store.installing !== null} onclick={() => store.installShared(i.path)}>{t("Instalar")}</button>
@@ -61,7 +61,7 @@
 {#snippet actions(first = false)}
   <button class:primary={first} onclick={() => (store.dialog = "create-server")}><Plus size={16} aria-hidden="true" />{t("Nuevo servidor")}</button>
   <button onclick={() => (store.dialog = "create-network")}><Network size={16} aria-hidden="true" />{t("Nueva network")}</button>
-  <button class:quiet={!first} onclick={addFolder}><FolderOpen size={16} aria-hidden="true" />{t("Agregar carpeta")}</button>
+  <button class:quiet={!first} onclick={addFolder}><FolderOpen size={16} aria-hidden="true" />{t("Agregar existente")}</button>
 {/snippet}
 
 <svelte:window onclick={() => (menu = null)} onkeydown={(e) => e.key === "Escape" && (menu = null)} onblur={() => (menu = null)} />
@@ -69,7 +69,7 @@
 {#if menu}
   {@const path = menu.path}
   <div class="menu" role="menu" style:left="{menu.x}px" style:top="{menu.y}px">
-    <button role="menuitem" onclick={() => store.run(() => api.openFolder(path))}><FolderSearch size={16} aria-hidden="true" />{t("Abrir en el explorador")}</button>
+    <button role="menuitem" onclick={() => store.run(() => api.openFolder(path))}><FolderSearch size={16} aria-hidden="true" />{t("Abrir en el Explorador de archivos")}</button>
     <button role="menuitem" onclick={() => store.askForget(path)}><ListX size={16} aria-hidden="true" />{t("Quitar de la lista")}</button>
   </div>
 {/if}
@@ -97,7 +97,7 @@
         {#each behind(p) as i (i.path)}{@render row(i, true)}{/each}
       {/each}
       {#if alone.length > 0}
-        {#if proxies.length > 0}<h3 class="soft">{t("Sueltos")}</h3>{/if}
+        {#if proxies.length > 0}<h3 class="soft">{t("Independientes")}</h3>{/if}
         {#each alone as i (i.path)}{@render row(i)}{/each}
       {/if}
     </div>

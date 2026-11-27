@@ -33,7 +33,7 @@
 
 <main>
   {#if running}
-    <p class="soft">{store.status.players.length > 0 ? t("En línea: {names}", { names: store.status.players.join(", ") }) : t("Nadie conectado")}</p>
+    <p class="soft">{store.status.players.length > 0 ? t("En línea: {names}", { names: store.status.players.join(", ") }) : t("No hay jugadores conectados")}</p>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
   <div class="out selectable" bind:this={out} onscroll={scrolled} role="log" tabindex="0" aria-label={t("Consola")}>

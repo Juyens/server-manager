@@ -47,7 +47,7 @@
     {#if placed && issue?.kind === "differs" && !pending}
       <button class="num" title={t("Dejar esta versión en los dos lados")} onclick={() => store.set(m.id, { kind: "match", keep: root, number: placed.version })}>{t("Usar {n}", { n: placed.version })}</button>
     {:else}
-      <span class="num selectable">{placed ? placed.version || placed.file : t("No va")}</span>
+      <span class="num selectable">{placed ? placed.version || placed.file : t("No instalado")}</span>
     {/if}
   </div>
 {/snippet}
@@ -95,7 +95,7 @@
               <dt>{t("Versión")}</dt>
               <dd class="num selectable">{m.server?.version || m.server?.file}</dd>
             {:else}
-              <dt><label for="side">{t("Va en")}</label></dt>
+              <dt><label for="side">{t("Instalar en")}</label></dt>
               <dd>
                 <select id="side" value={side} disabled={!store.instance || (pending && pending.kind !== "side")} onchange={(e) => move(m, e.currentTarget.value as Side)}>
                   {#each Object.keys(SIDES) as value (value)}<option {value}>{sideName(value as Side)}</option>{/each}
@@ -103,11 +103,11 @@
               </dd>
             {/if}
             {#if needs.length > 0}
-              <dt>{t("Necesita")}</dt>
+              <dt>{t("Dependencias")}</dt>
               <dd>{#each needs as x, i (x.id)}<button class="link" onclick={() => store.select(x.id)}>{x.name}</button>{i < needs.length - 1 ? ", " : ""}{/each}</dd>
             {/if}
             {#if usedBy.length > 0}
-              <dt>{t(usedBy.length > 1 ? "Lo usan" : "Lo usa")}</dt>
+              <dt>{t(usedBy.length > 1 ? "Requerido por" : "Requerido por")}</dt>
               <dd>{#each usedBy as x, i (x.id)}<button class="link" onclick={() => store.select(x.id)}>{x.name}</button>{i < usedBy.length - 1 ? ", " : ""}{/each}</dd>
             {/if}
           </dl>

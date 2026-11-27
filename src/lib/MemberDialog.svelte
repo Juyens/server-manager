@@ -102,7 +102,7 @@
       {#if way === "existing"}
         <div class="field">
           <span><span class="label">{t("Carpeta")}</span><span class="soft mono">{folder || t("Ninguna")}</span></span>
-          <button type="button" onclick={pick}>{t("Elegir carpeta")}</button>
+          <button type="button" onclick={pick}>{t("Examinar…")}</button>
         </div>
       {/if}
       <div class="field">
@@ -148,13 +148,13 @@
     {#if busy}
       <div class="row status" role="status">
         <span class="spin"><LoaderCircle size={18} aria-hidden="true" /></span>
-        <span class="grow">{t(store.making ? "Creando el servidor" : "Agregando")}</span>
+        <span class="grow">{t(store.making ? "Creando el servidor…" : "Agregando…")}</span>
         {#if way === "new"}<button type="button" class="quiet" onclick={() => api.cancel()}>{t("Cancelar")}</button>{/if}
       </div>
     {:else}
       {#if error || taken}<p class="bad selectable" role="alert">{error || t("Ya hay un servidor con ese nombre.")}</p>{/if}
       <div class="row end">
-        <button type="button" onclick={() => (store.dialog = null)}>{t("Ahora no")}</button>
+        <button type="button" onclick={() => (store.dialog = null)}>{t("Cancelar")}</button>
         <button class="primary" disabled={!ready}>{t("Agregar")}</button>
       </div>
     {/if}
