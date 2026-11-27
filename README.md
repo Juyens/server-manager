@@ -18,9 +18,9 @@ The interface is in Spanish or English, chosen in the settings. Every text is wr
 
 ## Sharing a server through git
 
-"Preparar para GitHub" in a server's settings writes `align.json` next to it: the server and its exact build, and every mod or plugin with the exact version and the source it comes from, Modrinth or Hangar. Hangar has no lookup by hash, so a jar is found there by its name and checked by its SHA-256. The app also keeps a block in `.gitignore` that leaves jars, worlds, logs and libraries out, and lets back in the jars no source knows, so the repository still holds them.
+"Preparar para GitHub" in a server's settings writes `align.manifest.json` next to it: the server and its exact build, and every mod or plugin with the exact version and the source it comes from, Modrinth or Hangar. Hangar has no lookup by hash, so a jar is found there by its name and checked by its SHA-256. The app also keeps a block in `.gitignore` that leaves jars, worlds, logs and libraries out, and lets back in the jars no source knows, so the repository still holds them.
 
-Someone who clones the repository adds the folder; the app sees `align.json` and installs the server and everything it lists in one step. The list follows every change applied in the app. Turning the option off, which asks for the server's name, deletes `align.json` and the app's block.
+Someone who clones the repository adds the folder; the app sees `align.manifest.json` and installs the server and everything it lists in one step. The list follows every change applied in the app. Turning the option off, which asks for the server's name, deletes `align.manifest.json` and the app's block.
 
 `config/paper-global.yml` holds the network code of a server behind a proxy; keep that repository private.
 

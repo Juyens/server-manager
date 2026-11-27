@@ -15,7 +15,7 @@ use crate::platform::Platform;
 use crate::sources::{self, Record, Sources};
 use crate::util;
 
-pub const FILE: &str = "align.json";
+pub const FILE: &str = "align.manifest.json";
 const SCHEMA: u32 = 1;
 const GITIGNORE: &str = ".gitignore";
 const BEGIN: &str = "# All Shall Align keeps the lines from here to its end mark.";

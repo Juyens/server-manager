@@ -542,7 +542,7 @@ class Store {
     if (path) await this.run(async () => this.settled(await api.forget(path), "servers"));
   }
 
-  /** Keep this server's list in align.json, and its jars out of git. */
+  /** Keep this server's list in align.manifest.json, and its jars out of git. */
   async share() {
     const path = this.path;
     if (!path) return;
@@ -555,7 +555,7 @@ class Store {
         this.unknown = unknown;
         this.dialog = "unknown";
       } else {
-        this.say(t("{n} en align.json.", { n: plural(listed, "queda anotado", "quedan anotados") }));
+        this.say(t("{n} en align.manifest.json.", { n: plural(listed, "queda anotado", "quedan anotados") }));
       }
     });
   }
@@ -567,7 +567,7 @@ class Store {
 
     if (await this.run(() => api.unshare(path, confirm))) {
       await this.refreshLibrary();
-      this.say(t("align.json se borró. Este servidor ya no se prepara para GitHub."));
+      this.say(t("align.manifest.json se borró. Este servidor ya no se prepara para GitHub."));
     }
   }
 
@@ -581,7 +581,7 @@ class Store {
       await api.installShared(path);
       await this.refreshLibrary();
       await this.open(path, "mods", true);
-      this.say(t("Se instaló todo lo de align.json."));
+      this.say(t("Se instaló todo lo de align.manifest.json."));
     } catch (e) {
       this.say(failure(e));
     } finally {
