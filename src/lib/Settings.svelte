@@ -2,6 +2,7 @@
   import { api } from "./api";
   import { store } from "./state.svelte";
   import { applyTheme, savedTheme, type Theme } from "./theme";
+  import { i18n, setLang, t, type Lang } from "./i18n.svelte";
   import { last } from "./words";
 
   let theme = $state<Theme>(savedTheme());
@@ -47,7 +48,7 @@
 
     if (await store.run(() => api.setPort(path, next))) {
       await store.refreshLibrary();
-      store.say(store.item?.proxy ? `Puerto ${next}, también en la network.` : `Puerto ${next}.`);
+      store.say(t(store.item?.proxy ? "Puerto {n}, también en la network." : "Puerto {n}.", { n: next }));
     }
   }
 
@@ -61,56 +62,56 @@
 
 <main>
   {#if store.path}
-    <h2>Este servidor</h2>
+    <h2>{t("Este servidor")}</h2>
     <div class="field folder">
-      <span class="label">Carpeta</span>
+      <span class="label">{t("Carpeta")}</span>
       <span class="soft mono selectable">{store.path}</span>
     </div>
     {#if store.pack}
       <div class="field">
-        <label for="own-memory">Memoria</label>
+        <label for="own-memory">{t("Memoria")}</label>
         <select id="own-memory" value={own ?? ""} onchange={memory}>
-          <option value="">{store.proxy ? "Automática" : "Como todos"} ({gb(shared)})</option>
+          <option value="">{t(store.proxy ? "Automática" : "Como todos")} ({gb(shared)})</option>
           {#each [1, ...MEMORY] as n (n)}<option value={n * 1024}>{n} GB</option>{/each}
         </select>
       </div>
     {/if}
     {#if store.pack && !store.proxy}
       <div class="field">
-        <label for="port">Puerto</label>
+        <label for="port">{t("Puerto")}</label>
         <input id="port" type="number" min="1" max="65535" value={store.item?.port ?? 25565} disabled={store.live} onchange={port} />
       </div>
     {/if}
     {#if store.pack && !store.plugins}
       <div class="field">
-        <label for="instance">Instancia de Modrinth App</label>
+        <label for="instance">{t("Instancia de Modrinth App")}</label>
         <select id="instance" value={store.instance ?? ""} onchange={instance}>
-          <option value="">Ninguna</option>
+          <option value="">{t("Ninguna")}</option>
           {#each instances as path (path)}<option value={path}>{last(path)}</option>{/each}
-          <option value={OTHER}>Elegir otra…</option>
+          <option value={OTHER}>{t("Elegir otra…")}</option>
         </select>
       </div>
     {/if}
     {#if store.pack}
       <div class="field">
         <label for="share">
-          <span class="label">Preparar para GitHub</span>
-          <span class="soft">Anota los {store.plugins ? "plugins" : "mods"} en align.json y deja los .jar fuera del repositorio.</span>
+          <span class="label">{t("Preparar para GitHub")}</span>
+          <span class="soft">{t(store.plugins ? "Anota los plugins en align.json y deja los .jar fuera del repositorio." : "Anota los mods en align.json y deja los .jar fuera del repositorio.")}</span>
         </label>
         <input id="share" class="switch" type="checkbox" role="switch" checked={isShared} onchange={share} />
       </div>
     {/if}
     <div class="field">
       <span>
-        <span class="label">Eliminar servidor</span>
-        <span class="soft">La carpeta entera se va a la Papelera.</span>
+        <span class="label">{t("Eliminar servidor")}</span>
+        <span class="soft">{t("La carpeta entera se va a la Papelera.")}</span>
       </span>
-      <button class="stop" disabled={store.live} onclick={() => (store.dialog = "delete")}>Eliminar</button>
+      <button class="stop" disabled={store.live} onclick={() => (store.dialog = "delete")}>{t("Eliminar")}</button>
     </div>
   {/if}
-  <h2>Todos los servidores</h2>
+  <h2>{t("Todos los servidores")}</h2>
   <div class="field">
-    <label for="memory">Memoria</label>
+    <label for="memory">{t("Memoria")}</label>
     <select id="memory" value={store.settings.memory_mb} onchange={(e) => store.save({ ...store.settings, memory_mb: Number(e.currentTarget.value) })}>
       {#each MEMORY as gb (gb)}<option value={gb * 1024}>{gb} GB</option>{/each}
     </select>
@@ -118,29 +119,37 @@
   <div class="field">
     <label for="java">Java</label>
     <select id="java" value={store.settings.java ?? ""} onchange={java}>
-      <option value="">Automático</option>
+      <option value="">{t("Automático")}</option>
       {#if store.settings.java}<option value={store.settings.java}>{store.settings.java}</option>{/if}
-      <option value={OTHER}>Elegir otro…</option>
+      <option value={OTHER}>{t("Elegir otro…")}</option>
     </select>
   </div>
   <div class="field">
-    <label for="theme">Tema</label>
+    <label for="theme">{t("Tema")}</label>
     <select id="theme" bind:value={theme} onchange={() => applyTheme(theme)}>
-      <option value="auto">Como Windows</option>
-      <option value="light">Claro</option>
-      <option value="dark">Oscuro</option>
+      <option value="auto">{t("Como Windows")}</option>
+      <option value="light">{t("Claro")}</option>
+      <option value="dark">{t("Oscuro")}</option>
     </select>
   </div>
   <div class="field">
-    <label for="beta">Ofrecer versiones beta</label>
+    <label for="lang">{t("Idioma")}</label>
+    <select id="lang" value={i18n.lang} onchange={(e) => setLang(e.currentTarget.value as Lang)}>
+      <option value="es">Español</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+  <div class="field">
+    <label for="beta">{t("Ofrecer versiones beta")}</label>
     <input id="beta" class="switch" type="checkbox" role="switch" checked={store.settings.beta} onchange={(e) => store.save({ ...store.settings, beta: e.currentTarget.checked })} />
   </div>
 </main>
 
 <style>
   main { padding: 18px 22px 28px; max-width: 720px; overflow-y: auto; }
-  h2 { padding: 0 0 6px; }
-  h2:not(:first-child) { padding-top: 26px; }
+  /* Section titles read apart from the fields under them. */
+  h2 { padding: 0 0 8px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-text); }
+  h2:not(:first-child) { padding-top: 32px; }
   .label { display: block; }
   .folder { grid-template-columns: minmax(0, 1fr); padding: 8px 0; }
   .folder > :nth-child(2) { justify-self: start; }

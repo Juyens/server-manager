@@ -1,5 +1,6 @@
 <script lang="ts">
   import Modal from "./Modal.svelte";
+  import { t } from "./i18n.svelte";
   import { store } from "./state.svelte";
 
   // For what cannot be taken back: the server's name has to be typed out.
@@ -18,10 +19,10 @@
   <form onsubmit={go}>
     <h2>{title}</h2>
     <p class="soft">{text}</p>
-    <label for="typed">Escribe <strong class="mono selectable">{name}</strong> para confirmar</label>
+    <label for="typed">{t("Escribe")} <strong class="mono selectable">{name}</strong> {t("para confirmar")}</label>
     <input id="typed" class="mono" bind:value={typed} autocomplete="off" spellcheck="false" />
     <div class="row">
-      <button type="button" onclick={() => (store.dialog = null)}>Cancelar</button>
+      <button type="button" onclick={() => (store.dialog = null)}>{t("Cancelar")}</button>
       <button class="stop" disabled={!ready}>{yes}</button>
     </div>
   </form>

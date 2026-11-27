@@ -1,6 +1,7 @@
 <script lang="ts">
   import { LayoutList, Network, Play, Puzzle, Settings2, Square, Terminal } from "@lucide/svelte";
 
+  import { t } from "./i18n.svelte";
   import { store, type View } from "./state.svelte";
 
   // Forge and NeoForge need a proxy mod of their own, which the app does not set up.
@@ -21,21 +22,21 @@
   );
 </script>
 
-<nav aria-label="Secciones">
+<nav aria-label={t("Secciones")}>
   {#each items as [view, Icon, label] (view)}
     <button aria-current={store.view === view ? "page" : undefined} onclick={() => (store.view = view)}>
-      <Icon size={20} strokeWidth={1.75} aria-hidden="true" />{label}
+      <Icon size={20} strokeWidth={1.75} aria-hidden="true" />{t(label)}
     </button>
   {/each}
   {#if store.pack}
     {#if store.live}
       <button class="power stop" disabled={store.status.phase === "stopping"} onclick={() => store.stopServer()}>
         <Square size={20} strokeWidth={1.75} aria-hidden="true" />
-        {store.status.phase === "starting" ? "Cancelar" : "Apagar"}
+        {t(store.status.phase === "starting" ? "Cancelar" : "Apagar")}
       </button>
     {:else}
-      <button class="power" class:primary={store.count === 0 && store.step === null} title={store.proxy ? "Enciende la network entera" : undefined} onclick={() => store.startServer()}>
-        <Play size={20} strokeWidth={1.75} aria-hidden="true" />Iniciar
+      <button class="power" class:primary={store.count === 0 && store.step === null} title={store.proxy ? t("Enciende la network entera") : undefined} onclick={() => store.startServer()}>
+        <Play size={20} strokeWidth={1.75} aria-hidden="true" />{t("Iniciar")}
       </button>
     {/if}
   {/if}

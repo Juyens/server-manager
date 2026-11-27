@@ -13,7 +13,7 @@ Manage Minecraft servers, their mods or plugins, and Velocity networks from one 
 - Join a server on another PC to a network with the network's code.
 - Start any server and use its console, with memory of its own when several run at once. Export a `.mrpack` with what players need.
 
-The interface is in Spanish.
+The interface is in Spanish or English, chosen in the settings. Every text is written in Spanish in the code and looked up in `src/lib/en.ts`; a text missing there shows in Spanish.
 
 ## Sharing a server through git
 

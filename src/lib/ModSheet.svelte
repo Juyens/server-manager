@@ -5,7 +5,8 @@
   import Pic from "./Pic.svelte";
   import type { Mod, Root, Side } from "./api";
   import { fileKey, store, type Pending } from "./state.svelte";
-  import { SIDES } from "./words";
+  import { t } from "./i18n.svelte";
+  import { SIDES, side as sideName } from "./words";
 
   const m = $derived(store.current);
   const issue = $derived(m ? (store.issues.get(m.id) ?? null) : null);
@@ -19,15 +20,15 @@
   function text(p: Pending): string {
     switch (p.kind) {
       case "update":
-        return `Actualizar a ${p.number}`;
+        return t("Actualizar a {n}", { n: p.number });
       case "match":
-        return `Dejar ${p.number}`;
+        return t("Dejar {n}", { n: p.number });
       case "side":
-        return `Mover a: ${SIDES[p.side].toLowerCase()}`;
+        return t("Mover a: {side}", { side: sideName(p.side).toLowerCase() });
       case "remove":
-        return "Quitar";
+        return t("Quitar");
       case "add":
-        return "Agregar";
+        return t("Agregar");
     }
   }
 
@@ -44,9 +45,9 @@
     <Icon size={16} strokeWidth={1.75} aria-hidden="true" />
     <span class="soft">{label}</span>
     {#if placed && issue?.kind === "differs" && !pending}
-      <button class="num" title="Dejar esta versión en los dos lados" onclick={() => store.set(m.id, { kind: "match", keep: root, number: placed.version })}>Usar {placed.version}</button>
+      <button class="num" title={t("Dejar esta versión en los dos lados")} onclick={() => store.set(m.id, { kind: "match", keep: root, number: placed.version })}>{t("Usar {n}", { n: placed.version })}</button>
     {:else}
-      <span class="num selectable">{placed ? placed.version || placed.file : "No va"}</span>
+      <span class="num selectable">{placed ? placed.version || placed.file : t("No va")}</span>
     {/if}
   </div>
 {/snippet}
@@ -61,20 +62,20 @@
           <div class="acts">
             {#if pending}
               <span class="will accent"><CircleDashed size={16} aria-hidden="true" />{text(pending)}</span>
-              <button class="icon quiet" aria-label="Descartar este cambio" title="Descartar" onclick={() => store.drop(m.id)}><X size={16} aria-hidden="true" /></button>
+              <button class="icon quiet" aria-label={t("Descartar este cambio")} title={t("Descartar")} onclick={() => store.drop(m.id)}><X size={16} aria-hidden="true" /></button>
             {:else if issue?.kind === "missing"}
-              <button onclick={() => store.findOnModrinth(issue.dep, m.side)}><Plus size={16} aria-hidden="true" />Agregar {issue.dep}</button>
+              <button onclick={() => store.findOnModrinth(issue.dep, m.side)}><Plus size={16} aria-hidden="true" />{t("Agregar {n}", { n: issue.dep })}</button>
             {:else if issue?.kind === "half"}
-              <button onclick={() => move(m, "both")}><Plus size={16} aria-hidden="true" />Agregar {issue.lacks === "server" ? "al servidor" : "a la instancia"}</button>
+              <button onclick={() => move(m, "both")}><Plus size={16} aria-hidden="true" />{t(issue.lacks === "server" ? "Agregar al servidor" : "Agregar a la instancia")}</button>
             {:else if issue?.kind === "update" && update}
-              <button class="num" onclick={() => store.update(m)}><ArrowUp size={16} aria-hidden="true" />Actualizar a {update.number}{#if update.beta}<span class="warn">beta</span>{/if}</button>
+              <button class="num" onclick={() => store.update(m)}><ArrowUp size={16} aria-hidden="true" />{t("Actualizar a {n}", { n: update.number })}{#if update.beta}<span class="warn">beta</span>{/if}</button>
             {/if}
             {#if edited}
-              <span class="will accent"><CircleDashed size={16} aria-hidden="true" />Configs editadas</span>
-              <button class="icon quiet" aria-label="Descartar las configs editadas" title="Descartar" onclick={() => store.dropEdits(m)}><X size={16} aria-hidden="true" /></button>
+              <span class="will accent"><CircleDashed size={16} aria-hidden="true" />{t("Configs editadas")}</span>
+              <button class="icon quiet" aria-label={t("Descartar las configs editadas")} title={t("Descartar")} onclick={() => store.dropEdits(m)}><X size={16} aria-hidden="true" /></button>
             {/if}
             {#if !pending && usedBy.length === 0}
-              <button class="icon quiet" aria-label="Quitar {m.name}" title="Quitar" onclick={() => store.set(m.id, { kind: "remove" })}><Trash2 size={16} aria-hidden="true" /></button>
+              <button class="icon quiet" aria-label={t("Quitar {n}", { n: m.name })} title={t("Quitar")} onclick={() => store.set(m.id, { kind: "remove" })}><Trash2 size={16} aria-hidden="true" /></button>
             {/if}
           </div>
         </header>
@@ -82,38 +83,38 @@
         {#if issue && issue.kind !== "update" && !pending}
           <p class="note" class:bad={issue.kind === "missing"} class:warn={issue.kind !== "missing"}>
             <TriangleAlert size={16} aria-hidden="true" />
-            {#if issue.kind === "missing"}Necesita {m.missing.join(", ")} y no está.
-            {:else if issue.kind === "differs"}Servidor e instancia tienen versiones distintas. Elige cuál queda.
-            {:else}Debe estar en los dos lados y falta en {issue.lacks === "server" ? "el servidor" : "la instancia"}.{/if}
+            {#if issue.kind === "missing"}{t("Necesita {n} y no está.", { n: m.missing.join(", ") })}
+            {:else if issue.kind === "differs"}{t("Servidor e instancia tienen versiones distintas. Elige cuál queda.")}
+            {:else}{t(issue.lacks === "server" ? "Debe estar en los dos lados y falta en el servidor." : "Debe estar en los dos lados y falta en la instancia.")}{/if}
           </p>
         {/if}
 
         <div class="facts" class:single={store.plugins}>
           <dl>
             {#if store.plugins}
-              <dt>Versión</dt>
+              <dt>{t("Versión")}</dt>
               <dd class="num selectable">{m.server?.version || m.server?.file}</dd>
             {:else}
-              <dt><label for="side">Va en</label></dt>
+              <dt><label for="side">{t("Va en")}</label></dt>
               <dd>
                 <select id="side" value={side} disabled={!store.instance || (pending && pending.kind !== "side")} onchange={(e) => move(m, e.currentTarget.value as Side)}>
-                  {#each Object.entries(SIDES) as [value, label] (value)}<option {value}>{label}</option>{/each}
+                  {#each Object.keys(SIDES) as value (value)}<option {value}>{sideName(value as Side)}</option>{/each}
                 </select>
               </dd>
             {/if}
             {#if needs.length > 0}
-              <dt>Necesita</dt>
+              <dt>{t("Necesita")}</dt>
               <dd>{#each needs as x, i (x.id)}<button class="link" onclick={() => store.select(x.id)}>{x.name}</button>{i < needs.length - 1 ? ", " : ""}{/each}</dd>
             {/if}
             {#if usedBy.length > 0}
-              <dt>{usedBy.length > 1 ? "Lo usan" : "Lo usa"}</dt>
+              <dt>{t(usedBy.length > 1 ? "Lo usan" : "Lo usa")}</dt>
               <dd>{#each usedBy as x, i (x.id)}<button class="link" onclick={() => store.select(x.id)}>{x.name}</button>{i < usedBy.length - 1 ? ", " : ""}{/each}</dd>
             {/if}
           </dl>
           {#if !store.plugins}
             <div>
-              {@render version(m, "server", "Servidor")}
-              {#if store.instance}{@render version(m, "instance", "Instancia")}{/if}
+              {@render version(m, "server", t("Servidor"))}
+              {#if store.instance}{@render version(m, "instance", t("Instancia"))}{/if}
             </div>
           {/if}
         </div>
@@ -121,7 +122,7 @@
         {#if m.configs.length > 0}
           <ConfigEditor mod={m} />
         {:else}
-          <p class="soft">{store.plugins ? "Este plugin no tiene configs o aún no las creó: arranca el servidor una vez." : "Este mod no tiene configs."}</p>
+          <p class="soft">{t(store.plugins ? "Este plugin no tiene configs o aún no las creó: arranca el servidor una vez." : "Este mod no tiene configs.")}</p>
         {/if}
       </div>
     {/key}

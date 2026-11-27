@@ -1,6 +1,7 @@
 <script lang="ts">
   import { api, type Document, type Field, type Mod, type Scalar } from "./api";
   import { fieldKey, fileKey, store } from "./state.svelte";
+  import { t } from "./i18n.svelte";
   import { failure, human } from "./words";
 
   let { mod }: { mod: Mod } = $props();
@@ -49,7 +50,7 @@
 
   function toggle() {
     if (edit && at) {
-      store.say("Aplica o descarta lo editado antes de cambiar de vista.");
+      store.say(t("Aplica o descarta lo editado antes de cambiar de vista."));
       return;
     }
 
@@ -59,13 +60,13 @@
 
 <div class="bar">
   {#if mod.configs.length > 1}
-    <select aria-label="Archivo" bind:value={index}>
-      {#each mod.configs as c, i (fileKey(c))}<option value={i}>{c.file}{c.root === "instance" ? " (instancia)" : ""}</option>{/each}
+    <select aria-label={t("Archivo")} bind:value={index}>
+      {#each mod.configs as c, i (fileKey(c))}<option value={i}>{c.file}{c.root === "instance" ? ` (${t("instancia")})` : ""}</option>{/each}
     </select>
   {:else if at}
     <span class="soft mono selectable">{at.file}</span>
   {/if}
-  {#if simple}<button class="quiet" onclick={toggle}>{asText ? "Ver opciones" : "Ver texto"}</button>{/if}
+  {#if simple}<button class="quiet" onclick={toggle}>{t(asText ? "Ver opciones" : "Ver texto")}</button>{/if}
 </div>
 
 {#if error}

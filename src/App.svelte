@@ -16,6 +16,7 @@
   import TypedConfirm from "./lib/TypedConfirm.svelte";
   import { api } from "./lib/api";
   import { store } from "./lib/state.svelte";
+  import { t } from "./lib/i18n.svelte";
   import { last, plural } from "./lib/words";
 
   // Forgetting can be about any server of the list; the rest, about the open one.
@@ -58,46 +59,46 @@
   <MemberDialog />
 {:else if store.dialog === "forget"}
   <Confirm
-    title={`¿Quitar ${forgetting} de la lista?`}
-    text="La carpeta y el mundo se quedan como están. Puedes volver a agregarla cuando quieras."
-    no="Dejarlo"
-    yes="Quitar de la lista"
+    title={t("¿Quitar {n} de la lista?", { n: forgetting })}
+    text={t("La carpeta y el mundo se quedan como están. Puedes volver a agregarla cuando quieras.")}
+    no={t("Dejarlo")}
+    yes={t("Quitar de la lista")}
     onyes={() => void store.forget()}
   />
 {:else if store.dialog === "unshare"}
   <TypedConfirm
-    title="¿Dejar de preparar para GitHub?"
-    text="Se borra align.json y las reglas del .gitignore que puso la app. Quien clone el repositorio ya no podrá instalar los mods y plugins en un paso, y los .jar dejan de quedar fuera del repositorio."
+    title={t("¿Dejar de preparar para GitHub?")}
+    text={t("Se borra align.json y las reglas del .gitignore que puso la app. Quien clone el repositorio ya no podrá instalar los mods y plugins en un paso, y los .jar dejan de quedar fuera del repositorio.")}
     name={named}
-    yes="Dejar de preparar"
+    yes={t("Dejar de preparar")}
     onyes={(typed) => void store.unshare(typed)}
   />
 {:else if store.dialog === "delete"}
   <TypedConfirm
-    title={`¿Eliminar ${named}?`}
-    text="La carpeta entera, con el mundo, las configs y los mods o plugins, se va a la Papelera de Windows y el servidor sale de la lista."
+    title={t("¿Eliminar {n}?", { n: named })}
+    text={t("La carpeta entera, con el mundo, las configs y los mods o plugins, se va a la Papelera de Windows y el servidor sale de la lista.")}
     name={named}
-    yes="Eliminar servidor"
+    yes={t("Eliminar servidor")}
     onyes={(typed) => void store.deleteServer(typed)}
   />
 {:else if store.dialog === "unknown"}
   <Confirm
-    title="Algunos no están en Modrinth ni en Hangar"
-    text={`No quedan en align.json, así que se suben al repositorio tal cual: ${store.unknown.join(", ")}.`}
-    no="Entendido"
+    title={t("Algunos no están en Modrinth ni en Hangar")}
+    text={t("No quedan en align.json, así que se suben al repositorio tal cual: {n}.", { n: store.unknown.join(", ") })}
+    no={t("Entendido")}
     yes=""
     onyes={() => (store.dialog = null)}
   />
 {:else if store.dialog === "stop"}
-  <Confirm title={`Hay ${players}`} text="El mundo se guarda antes de apagar." no="Dejarlo encendido" yes="Apagar y desconectar" onyes={() => store.stopServer()} />
+  <Confirm title={t("Hay {n}", { n: players })} text={t("El mundo se guarda antes de apagar.")} no={t("Dejarlo encendido")} yes={t("Apagar y desconectar")} onyes={() => store.stopServer()} />
 {:else if store.dialog === "apply"}
-  <Confirm title={`Hay ${players}`} text="Para cambiar mods hay que apagar el servidor." no="Ahora no" yes="Apagar y aplicar" onyes={() => store.apply()} />
+  <Confirm title={t("Hay {n}", { n: players })} text={t("Para cambiar mods hay que apagar el servidor.")} no={t("Ahora no")} yes={t("Apagar y aplicar")} onyes={() => store.apply()} />
 {:else if store.dialog === "close"}
   <Confirm
-    title={store.step !== null ? "Se están aplicando cambios" : "El servidor está encendido"}
-    text={store.step !== null ? "Si cierras ahora se cancelan y no se cambia nada." : "El mundo se guarda antes de cerrar."}
-    no="Seguir aquí"
-    yes={store.step !== null ? "Cancelar y cerrar" : "Apagar y cerrar"}
+    title={t(store.step !== null ? "Se están aplicando cambios" : "El servidor está encendido")}
+    text={t(store.step !== null ? "Si cierras ahora se cancelan y no se cambia nada." : "El mundo se guarda antes de cerrar.")}
+    no={t("Seguir aquí")}
+    yes={t(store.step !== null ? "Cancelar y cerrar" : "Apagar y cerrar")}
     onyes={() => void store.run(() => api.quit())}
   />
 {/if}
@@ -106,7 +107,7 @@
   <div class="toast" role="status">
     <span>{store.toast.text}</span>
     {#if store.toast.undo}
-      <button onclick={() => store.undo()}>Deshacer</button>
+      <button onclick={() => store.undo()}>{t("Deshacer")}</button>
     {/if}
   </div>
 {/if}

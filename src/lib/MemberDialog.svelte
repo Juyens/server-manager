@@ -5,6 +5,7 @@
   import Modal from "./Modal.svelte";
   import { api, type Join, type Platform } from "./api";
   import { store } from "./state.svelte";
+  import { t } from "./i18n.svelte";
   import { failure, last, PLATFORMS } from "./words";
 
   type Way = "new" | "existing" | "remote";
@@ -70,7 +71,7 @@
       store.net = await api.networkAdd(store.path!, name, how);
       await store.refreshLibrary();
       store.dialog = null;
-      store.say(`${name} está en la network.`);
+      store.say(t("{n} está en la network.", { n: name }));
     } catch (err) {
       error = failure(err);
     } finally {
@@ -86,60 +87,60 @@
   });
 </script>
 
-<Modal label="Agregar servidor a la network" locked={busy}>
+<Modal label={t("Agregar servidor a la network")} locked={busy}>
   <form onsubmit={go}>
     <header class="row">
-      <h2 class="grow">Agregar servidor</h2>
-      {#if !busy}<button type="button" class="icon quiet" aria-label="Cerrar" title="Cerrar" onclick={() => (store.dialog = null)}><X size={16} aria-hidden="true" /></button>{/if}
+      <h2 class="grow">{t("Agregar servidor")}</h2>
+      {#if !busy}<button type="button" class="icon quiet" aria-label={t("Cerrar")} title={t("Cerrar")} onclick={() => (store.dialog = null)}><X size={16} aria-hidden="true" /></button>{/if}
     </header>
-    <div class="tabs" role="radiogroup" aria-label="De dónde">
+    <div class="tabs" role="radiogroup" aria-label={t("De dónde")}>
       {#each WAYS as [value, label] (value)}
-        <button type="button" role="radio" aria-checked={way === value} class:on={way === value} disabled={busy} onclick={() => (way = value)}>{label}</button>
+        <button type="button" role="radio" aria-checked={way === value} class:on={way === value} disabled={busy} onclick={() => (way = value)}>{t(label)}</button>
       {/each}
     </div>
     <fieldset disabled={busy}>
       {#if way === "existing"}
         <div class="field">
-          <span><span class="label">Carpeta</span><span class="soft mono">{folder || "Ninguna"}</span></span>
-          <button type="button" onclick={pick}>Elegir carpeta</button>
+          <span><span class="label">{t("Carpeta")}</span><span class="soft mono">{folder || t("Ninguna")}</span></span>
+          <button type="button" onclick={pick}>{t("Elegir carpeta")}</button>
         </div>
       {/if}
       <div class="field">
-        <label for="member">Nombre en la network</label>
+        <label for="member">{t("Nombre en la network")}</label>
         <input id="member" bind:value={name} spellcheck="false" autocomplete="off" />
       </div>
       {#if way === "new"}
         <div class="field">
-          <label for="kind">Tipo</label>
+          <label for="kind">{t("Tipo")}</label>
           <select id="kind" bind:value={platform} onchange={() => load(platform)}>
             {#each KINDS as kind (kind)}<option value={kind}>{PLATFORMS[kind]}</option>{/each}
           </select>
         </div>
         <div class="field">
-          <label for="version">Versión</label>
+          <label for="version">{t("Versión")}</label>
           <select id="version" bind:value={minecraft} disabled={versions.length === 0}>
             {#each versions as v (v)}<option value={v}>{v}</option>{/each}
-            {#if versions.length === 0}<option value="">Buscando…</option>{/if}
+            {#if versions.length === 0}<option value="">{t("Buscando…")}</option>{/if}
           </select>
         </div>
         <div class="field">
-          <label for="port">Puerto</label>
+          <label for="port">{t("Puerto")}</label>
           <input id="port" type="number" min="1" max="65535" bind:value={port} />
         </div>
         <label class="eula">
           <input type="checkbox" bind:checked={eula} />
-          <span>Acepto el EULA de Minecraft <span class="soft">(aka.ms/MinecraftEULA)</span></span>
+          <span>{t("Acepto el EULA de Minecraft")} <span class="soft">(aka.ms/MinecraftEULA)</span></span>
         </label>
       {:else if way === "remote"}
         <div class="field">
-          <label for="address">Dirección <span class="soft">(IP:puerto)</span></label>
+          <label for="address">{t("Dirección")} <span class="soft">({t("IP:puerto")})</span></label>
           <input id="address" class="mono" bind:value={address} placeholder="192.168.1.20:25566" spellcheck="false" autocomplete="off" />
         </div>
         <div class="field">
-          <span><span class="label">Código</span><span class="soft">Pégalo en esa PC, en Network.</span></span>
+          <span><span class="label">{t("Código")}</span><span class="soft">{t("Pégalo en esa PC, en Network.")}</span></span>
           <span class="row">
             <code class="mono selectable">{store.net?.network.code}</code>
-            <button type="button" class="icon quiet" aria-label="Copiar código" title="Copiar" onclick={() => navigator.clipboard.writeText(store.net?.network.code ?? "")}><Copy size={16} aria-hidden="true" /></button>
+            <button type="button" class="icon quiet" aria-label={t("Copiar código")} title={t("Copiar")} onclick={() => navigator.clipboard.writeText(store.net?.network.code ?? "")}><Copy size={16} aria-hidden="true" /></button>
           </span>
         </div>
       {/if}
@@ -147,14 +148,14 @@
     {#if busy}
       <div class="row status" role="status">
         <span class="spin"><LoaderCircle size={18} aria-hidden="true" /></span>
-        <span class="grow">{store.making ? "Creando el servidor" : "Agregando"}</span>
-        {#if way === "new"}<button type="button" class="quiet" onclick={() => api.cancel()}>Cancelar</button>{/if}
+        <span class="grow">{t(store.making ? "Creando el servidor" : "Agregando")}</span>
+        {#if way === "new"}<button type="button" class="quiet" onclick={() => api.cancel()}>{t("Cancelar")}</button>{/if}
       </div>
     {:else}
-      {#if error || taken}<p class="bad selectable" role="alert">{error || "Ya hay un servidor con ese nombre."}</p>{/if}
+      {#if error || taken}<p class="bad selectable" role="alert">{error || t("Ya hay un servidor con ese nombre.")}</p>{/if}
       <div class="row end">
-        <button type="button" onclick={() => (store.dialog = null)}>Ahora no</button>
-        <button class="primary" disabled={!ready}>Agregar</button>
+        <button type="button" onclick={() => (store.dialog = null)}>{t("Ahora no")}</button>
+        <button class="primary" disabled={!ready}>{t("Agregar")}</button>
       </div>
     {/if}
   </form>

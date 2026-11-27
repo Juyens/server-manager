@@ -2,6 +2,7 @@
   import { tick } from "svelte";
 
   import { api } from "./api";
+  import { t } from "./i18n.svelte";
   import { store } from "./state.svelte";
 
   let out: HTMLDivElement;
@@ -32,17 +33,17 @@
 
 <main>
   {#if running}
-    <p class="soft">{store.status.players.length > 0 ? `En línea: ${store.status.players.join(", ")}` : "Nadie conectado"}</p>
+    <p class="soft">{store.status.players.length > 0 ? t("En línea: {names}", { names: store.status.players.join(", ") }) : t("Nadie conectado")}</p>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-  <div class="out selectable" bind:this={out} onscroll={scrolled} role="log" tabindex="0" aria-label="Consola">
+  <div class="out selectable" bind:this={out} onscroll={scrolled} role="log" tabindex="0" aria-label={t("Consola")}>
     {#each store.log as line, i (i)}<div class:bad={line.includes("/ERROR]") || line.includes("/FATAL]")} class:warn={line.includes("/WARN]")}>{line}</div>{/each}
-    {#if store.log.length === 0}<span class="soft">La salida del servidor aparece aquí.</span>{/if}
+    {#if store.log.length === 0}<span class="soft">{t("La salida del servidor aparece aquí.")}</span>{/if}
   </div>
   {#if running}
     <form class="row" onsubmit={send}>
-      <input class="grow" bind:value={command} aria-label="Comando" placeholder="Escribe un comando" autocomplete="off" spellcheck="false" />
-      <button>Enviar</button>
+      <input class="grow" bind:value={command} aria-label={t("Comando")} placeholder={t("Escribe un comando")} autocomplete="off" spellcheck="false" />
+      <button>{t("Enviar")}</button>
     </form>
   {/if}
 </main>

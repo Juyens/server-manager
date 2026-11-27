@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Phase } from "./api";
+  import { t } from "./i18n.svelte";
 
   let { phase }: { phase: Phase } = $props();
 
@@ -12,7 +13,7 @@
   };
 </script>
 
-<span class="dot {phase}" title={TEXT[phase]}><span class="hidden">{TEXT[phase]}</span></span>
+<span class="dot {phase}" title={t(TEXT[phase])}><span class="hidden">{t(TEXT[phase])}</span></span>
 
 <style>
   .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--line-strong); }

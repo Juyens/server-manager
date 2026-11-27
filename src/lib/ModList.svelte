@@ -4,24 +4,23 @@
   import Pic from "./Pic.svelte";
   import type { Mod } from "./api";
   import { store } from "./state.svelte";
+  import { t } from "./i18n.svelte";
   import { describe } from "./words";
-
-  const one = $derived(store.plugins ? "plugin" : "mod");
 
   const order = $derived([...store.groups.attention, ...store.groups.fine]);
 
   function mark(m: Mod): { Icon: typeof ArrowUp; tone: string; text: string } | null {
-    if (store.touched(m)) return { Icon: CircleDashed, tone: "accent", text: "Cambio sin aplicar" };
+    if (store.touched(m)) return { Icon: CircleDashed, tone: "accent", text: t("Cambio sin aplicar") };
 
     switch (store.issues.get(m.id)?.kind) {
       case "missing":
-        return { Icon: TriangleAlert, tone: "bad", text: "Falta una dependencia" };
+        return { Icon: TriangleAlert, tone: "bad", text: t("Falta una dependencia") };
       case "differs":
-        return { Icon: TriangleAlert, tone: "warn", text: "Servidor e instancia no coinciden" };
+        return { Icon: TriangleAlert, tone: "warn", text: t("Servidor e instancia no coinciden") };
       case "half":
-        return { Icon: TriangleAlert, tone: "warn", text: "Falta en un lado" };
+        return { Icon: TriangleAlert, tone: "warn", text: t("Falta en un lado") };
       case "update":
-        return { Icon: ArrowUp, tone: "accent", text: "Hay una versión nueva" };
+        return { Icon: ArrowUp, tone: "accent", text: t("Hay una versión nueva") };
       default:
         return null;
     }
@@ -52,47 +51,47 @@
 <section aria-label={store.plugins ? "Plugins" : "Mods"}>
   <header>
     <h2 class="name">{store.proxy ? "Proxy" : (store.item?.name ?? store.pack?.info.name)}</h2>
-    <span class="soft">{describe(store.pack?.info ?? null)}{store.item?.port ? ` · puerto ${store.item.port}` : ""}</span>
+    <span class="soft">{describe(store.pack?.info ?? null)}</span>
   </header>
   <div class="tools">
-    <input class="grow" type="search" aria-label="Buscar" placeholder="Buscar" bind:value={store.query} />
-    <button class="icon" aria-label="Agregar {one}" title="Agregar {one}" onclick={() => store.findOnModrinth("")}><Plus size={16} aria-hidden="true" /></button>
+    <input class="grow" type="search" aria-label={t("Buscar")} placeholder={t("Buscar")} bind:value={store.query} />
+    <button class="icon" aria-label={t(store.plugins ? "Agregar plugin" : "Agregar mod")} title={t(store.plugins ? "Agregar plugin" : "Agregar mod")} onclick={() => store.findOnModrinth("")}><Plus size={16} aria-hidden="true" /></button>
     {#if store.instance}
-      <button class="icon" aria-label="Exportar pack para jugadores" title="Exportar pack para jugadores" onclick={() => store.export()}><PackageOpen size={16} aria-hidden="true" /></button>
+      <button class="icon" aria-label={t("Exportar pack para jugadores")} title={t("Exportar pack para jugadores")} onclick={() => store.export()}><PackageOpen size={16} aria-hidden="true" /></button>
     {/if}
   </div>
   <div class="rows">
     {#if store.item?.shared?.missing}
       <div class="missing" role="status">
-        <span class="grow">{store.installing === store.path ? "Instalando lo que falta…" : `Faltan ${store.item.shared.missing} de align.json.`}</span>
-        {#if store.installing !== store.path}<button class="quiet" onclick={() => store.installShared(store.path!)}>Instalar</button>{/if}
+        <span class="grow">{store.installing === store.path ? t("Instalando lo que falta…") : t("Faltan {n} de align.json.", { n: store.item.shared.missing })}</span>
+        {#if store.installing !== store.path}<button class="quiet" onclick={() => store.installShared(store.path!)}>{t("Instalar")}</button>{/if}
       </div>
     {/if}
     {#if store.groups.attention.length > 0 || store.additions.length > 0}
       <div class="head">
-        <h3 class="soft">Por atender</h3>
+        <h3 class="soft">{t("Por atender")}</h3>
         {#if store.updatable.length > 1 && !store.query}
-          <button class="quiet" onclick={() => store.updateAll()}><ArrowUp size={15} aria-hidden="true" />Actualizar {store.updatable.length}</button>
+          <button class="quiet" onclick={() => store.updateAll()}><ArrowUp size={15} aria-hidden="true" />{t("Actualizar {n}", { n: store.updatable.length })}</button>
         {/if}
       </div>
       {#each store.additions as a (a.id)}
         <div class="item ghost">
           <Pic src={a.icon} />
           <span class="name">{a.title}</span>
-          <button class="quiet" onclick={() => store.drop(a.id)}>No agregar</button>
+          <button class="quiet" onclick={() => store.drop(a.id)}>{t("No agregar")}</button>
         </div>
       {/each}
       {#each store.groups.attention as m (m.id)}{@render item(m)}{/each}
     {/if}
     {#if store.groups.fine.length > 0}
-      {#if store.groups.attention.length > 0 || store.additions.length > 0}<div class="head"><h3 class="soft">Al día</h3></div>{/if}
+      {#if store.groups.attention.length > 0 || store.additions.length > 0}<div class="head"><h3 class="soft">{t("Al día")}</h3></div>{/if}
       {#each store.groups.fine as m (m.id)}{@render item(m)}{/each}
     {/if}
     {#if order.length === 0 && store.additions.length === 0}
-      <p class="soft none">{store.query ? `Ningún ${one} tuyo se llama así.` : `Este servidor no tiene ${one}s.`}</p>
+      <p class="soft none">{t(store.query ? (store.plugins ? "Ningún plugin tuyo se llama así." : "Ningún mod tuyo se llama así.") : store.plugins ? "Este servidor no tiene plugins." : "Este servidor no tiene mods.")}</p>
     {/if}
     {#if store.offline}
-      <p class="soft none">Sin conexión: no se buscaron actualizaciones. <button class="link" onclick={() => store.check()}>Reintentar</button></p>
+      <p class="soft none">{t("Sin conexión: no se buscaron actualizaciones.")} <button class="link" onclick={() => store.check()}>{t("Reintentar")}</button></p>
     {/if}
   </div>
 </section>

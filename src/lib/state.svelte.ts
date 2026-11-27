@@ -21,6 +21,7 @@ import {
   type Side,
   type Status,
 } from "./api";
+import { t } from "./i18n.svelte";
 import { failure, plural, takesPlugins } from "./words";
 
 export type View = "servers" | "mods" | "network" | "console" | "settings";
@@ -184,7 +185,7 @@ class Store {
     }
 
     if (path !== this.path && this.count > 0) {
-      this.say("Aplica o descarta los cambios de este servidor antes de abrir otro.");
+      this.say(t("Aplica o descarta los cambios de este servidor antes de abrir otro."));
       return;
     }
 
@@ -211,6 +212,7 @@ class Store {
     this.icons = {};
     this.offline = false;
     this.net = null;
+    this.log = [];
     const path = this.path;
     if (!path) return;
     this.loading = true;
@@ -458,7 +460,7 @@ class Store {
       await this.reload();
       // Its manifest may have changed with it.
       await this.refreshLibrary();
-      this.say(`${result.tried ? "La copia arrancó bien. " : ""}${plural(n, "cambio aplicado", "cambios aplicados")}.`, true);
+      this.say(`${result.tried ? t("La copia arrancó bien.") + " " : ""}${plural(n, "cambio aplicado", "cambios aplicados")}.`, true);
     } catch (e) {
       this.say(failure(e));
       if ((e as Failure).code === "stale") await this.reload();
@@ -510,7 +512,7 @@ class Store {
   async export() {
     await this.run(async () => {
       const n = await api.export();
-      if (n !== null) this.say(`Pack guardado con ${plural(n, "mod", "mods")}.`);
+      if (n !== null) this.say(t("Pack guardado con {n}.", { n: plural(n, "mod", "mods") }));
     });
   }
 
@@ -553,7 +555,7 @@ class Store {
         this.unknown = unknown;
         this.dialog = "unknown";
       } else {
-        this.say(`${plural(listed, "queda anotado", "quedan anotados")} en align.json.`);
+        this.say(t("{n} en align.json.", { n: plural(listed, "queda anotado", "quedan anotados") }));
       }
     });
   }
@@ -565,7 +567,7 @@ class Store {
 
     if (await this.run(() => api.unshare(path, confirm))) {
       await this.refreshLibrary();
-      this.say("align.json se borró. Este servidor ya no se prepara para GitHub.");
+      this.say(t("align.json se borró. Este servidor ya no se prepara para GitHub."));
     }
   }
 
@@ -579,7 +581,7 @@ class Store {
       await api.installShared(path);
       await this.refreshLibrary();
       await this.open(path, "mods", true);
-      this.say("Se instaló todo lo de align.json.");
+      this.say(t("Se instaló todo lo de align.json."));
     } catch (e) {
       this.say(failure(e));
     } finally {
@@ -594,7 +596,7 @@ class Store {
     if (!path) return;
 
     if (await this.run(async () => this.settled(await api.deleteServer(path, confirm), "servers"))) {
-      this.say("La carpeta del servidor se fue a la Papelera.");
+      this.say(t("La carpeta del servidor se fue a la Papelera."));
     }
   }
 
@@ -603,8 +605,13 @@ class Store {
     this.settings = settings;
     await this.refreshLibrary();
 
-    if (settings.current) await this.open(settings.current, view, true);
-    else this.view = "servers";
+    if (settings.current) {
+      await this.open(settings.current, view, true);
+    } else {
+      // Nothing is open any more: nothing of the last server stays on screen.
+      this.view = "servers";
+      await this.#enter();
+    }
   }
 
   /** Do something that may fail, saying why when it does. */

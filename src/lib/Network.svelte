@@ -4,6 +4,7 @@
   import Phase from "./Phase.svelte";
   import { api, type Phase as State } from "./api";
   import { store } from "./state.svelte";
+  import { t } from "./i18n.svelte";
   import { failure, last } from "./words";
 
   const net = $derived(store.net);
@@ -17,7 +18,7 @@
 
   async function copy(text: string) {
     await navigator.clipboard.writeText(text);
-    store.say("Código copiado.");
+    store.say(t("Código copiado."));
   }
 
   async function bind(e: Event & { currentTarget: HTMLInputElement }) {
@@ -41,17 +42,17 @@
     if (await store.network((p) => api.networkRemove(p, name))) {
       store.say(
         !path
-          ? `${name} salió de la network.`
+          ? t("{n} salió de la network.", { n: name })
           : fabric
-            ? `${name} salió de la network. Para entrar directo, quítale FabricProxy-Lite.`
-            : `${name} salió de la network y acepta jugadores directo otra vez.`,
+            ? t("{n} salió de la network. Para entrar directo, quítale FabricProxy-Lite.", { n: name })
+            : t("{n} salió de la network y acepta jugadores directo otra vez.", { n: name }),
       );
     }
   }
 
   async function renew() {
     renewing = false;
-    if (await store.network((p) => api.networkNewCode(p))) store.say("Código nuevo. Los servidores de esta PC ya lo tienen.");
+    if (await store.network((p) => api.networkNewCode(p))) store.say(t("Código nuevo. Los servidores de esta PC ya lo tienen."));
   }
 
   async function join(e: SubmitEvent) {
@@ -61,7 +62,7 @@
       await api.joinWithCode(code, premium);
       code = "";
       await store.refreshLibrary();
-      store.say(`Listo. En la network, agrégalo con la IP de esta PC y el puerto ${store.item?.port ?? 25565}.`);
+      store.say(t("Listo. En la network, agrégalo con la IP de esta PC y el puerto {n}.", { n: store.item?.port ?? 25565 }));
     } catch (err) {
       store.say(failure(err));
     }
@@ -73,35 +74,35 @@
     <h1>{last(store.path?.replace(/[\\/]proxy[\\/]?$/, "") ?? "")}</h1>
 
     <div class="field">
-      <label for="bind">Puerto para entrar</label>
+      <label for="bind">{t("Puerto para entrar")}</label>
       <input id="bind" type="number" min="1" max="65535" value={port} disabled={store.live} onchange={bind} />
     </div>
     <div class="field">
       <span>
-        <span class="label">Código</span>
-        <span class="soft">Con él se unen servidores de otra PC.</span>
+        <span class="label">{t("Código")}</span>
+        <span class="soft">{t("Con él se unen servidores de otra PC.")}</span>
       </span>
       <span class="row">
         <code class="mono selectable">{net.network.code}</code>
-        <button class="icon quiet" aria-label="Copiar código" title="Copiar" onclick={() => copy(net.network.code)}><Copy size={16} aria-hidden="true" /></button>
-        <button class="icon quiet" aria-label="Cambiar código" title="Cambiar código" onclick={() => (renewing = true)}><RefreshCw size={16} aria-hidden="true" /></button>
+        <button class="icon quiet" aria-label={t("Copiar código")} title={t("Copiar")} onclick={() => copy(net.network.code)}><Copy size={16} aria-hidden="true" /></button>
+        <button class="icon quiet" aria-label={t("Cambiar código")} title={t("Cambiar código")} onclick={() => (renewing = true)}><RefreshCw size={16} aria-hidden="true" /></button>
       </span>
     </div>
     {#if renewing}
       <p class="note row wrap">
-        <span class="grow">Los servidores de otras PC dejarán de entrar hasta que les pongas el código nuevo.</span>
-        <button onclick={() => (renewing = false)}>No cambiar</button>
-        <button class="stop" onclick={renew}>Cambiar código</button>
+        <span class="grow">{t("Los servidores de otras PC dejarán de entrar hasta que les pongas el código nuevo.")}</span>
+        <button onclick={() => (renewing = false)}>{t("No cambiar")}</button>
+        <button class="stop" onclick={renew}>{t("Cambiar código")}</button>
       </p>
     {/if}
     <div class="field">
-      <label for="online">Solo cuentas premium</label>
+      <label for="online">{t("Solo cuentas premium")}</label>
       <input id="online" class="switch" type="checkbox" role="switch" checked={net.network.online_mode} disabled={store.live} onchange={(e) => store.network((p) => api.networkOnline(p, e.currentTarget.checked))} />
     </div>
 
     <div class="row head">
-      <h2 class="grow">Servidores</h2>
-      <button onclick={() => (store.dialog = "member")}><Plus size={16} aria-hidden="true" />Agregar</button>
+      <h2 class="grow">{t("Servidores")}</h2>
+      <button onclick={() => (store.dialog = "member")}><Plus size={16} aria-hidden="true" />{t("Agregar")}</button>
     </div>
     <div class="members">
       {#each net.members as m (m.name)}
@@ -111,13 +112,13 @@
           <Phase {phase} />
           <span class="grow">
             {#if m.path}<button class="link name" onclick={() => store.open(m.path!)}>{m.name}</button>{:else}<span class="name">{m.name}</span>{/if}
-            {#if m.path}<span class="soft">Esta PC</span>{:else}<span class="soft mono">{m.address.replace(/:\d+$/, "")}</span>{/if}
+            {#if m.path}<span class="soft">{t("Esta PC")}</span>{:else}<span class="soft mono">{m.address.replace(/:\d+$/, "")}</span>{/if}
           </span>
-          <button class="icon quiet" class:on={isFirst} aria-pressed={isFirst} aria-label="Entrar primero a {m.name}" title={isFirst ? "Aquí entran los jugadores" : "Que los jugadores entren aquí"} onclick={() => first(m.name)}>
+          <button class="icon quiet" class:on={isFirst} aria-pressed={isFirst} aria-label={t("Entrar primero a {n}", { n: m.name })} title={t(isFirst ? "Aquí entran los jugadores" : "Que los jugadores entren aquí")} onclick={() => first(m.name)}>
             <Star size={16} aria-hidden="true" />
           </button>
-          <input class="port" type="number" min="1" max="65535" aria-label="Puerto de {m.name}" value={Number(m.address.split(":").at(-1))} disabled={phase !== "stopped" && phase !== "crashed"} onchange={(e) => move(m.name, e)} />
-          <button class="icon quiet" aria-label="Sacar {m.name} de la network" title="Sacar de la network" onclick={() => remove(m.name, m.path)}>
+          <input class="port" type="number" min="1" max="65535" aria-label={t("Puerto de {n}", { n: m.name })} value={Number(m.address.split(":").at(-1))} disabled={phase !== "stopped" && phase !== "crashed"} onchange={(e) => move(m.name, e)} />
+          <button class="icon quiet" aria-label={t("Sacar {n} de la network", { n: m.name })} title={t("Sacar de la network")} onclick={() => remove(m.name, m.path)}>
             <Trash2 size={16} aria-hidden="true" />
           </button>
         </div>
@@ -128,27 +129,29 @@
   {:else if !store.proxy}
     <h1>Network</h1>
     {#if home}
-      <p class="lead">Este servidor está detrás de la network <strong>{last(home.replace(/[\\/]proxy[\\/]?$/, ""))}</strong>.</p>
-      <button onclick={() => store.open(home, "network")}>Abrir la network</button>
+      <p class="lead">{t("Este servidor está detrás de la network")} <strong>{last(home.replace(/[\\/]proxy[\\/]?$/, ""))}</strong>.</p>
+      <button onclick={() => store.open(home, "network")}>{t("Abrir la network")}</button>
     {:else}
       <form onsubmit={join}>
         <p class="lead soft">
-          {store.item?.linked
-            ? "Este servidor ya acepta una network de otra PC. Si esa network cambió su código, pega el nuevo."
-            : "Para unir este servidor a una network de otra PC, pega el código que muestra esa network."}
+          {t(
+            store.item?.linked
+              ? "Este servidor ya acepta una network de otra PC. Si esa network cambió su código, pega el nuevo."
+              : "Para unir este servidor a una network de otra PC, pega el código que muestra esa network.",
+          )}
         </p>
         <div class="field">
-          <label for="code">Código</label>
+          <label for="code">{t("Código")}</label>
           <input id="code" class="mono" bind:value={code} spellcheck="false" autocomplete="off" />
         </div>
         <div class="field">
-          <label for="premium">La network pide cuenta premium</label>
+          <label for="premium">{t("La network pide cuenta premium")}</label>
           <input id="premium" class="switch" type="checkbox" role="switch" bind:checked={premium} />
         </div>
         {#if store.pack?.info.platform === "fabric"}
           <p class="soft">En Fabric hace falta el mod FabricProxy-Lite. <button type="button" class="link" onclick={() => store.findOnModrinth("FabricProxy-Lite")}>Agregarlo</button></p>
         {/if}
-        <button class="primary" disabled={code.trim().length < 8 || store.live}>{store.item?.linked ? "Cambiar código" : "Unir"}</button>
+        <button class="primary" disabled={code.trim().length < 8 || store.live}>{t(store.item?.linked ? "Cambiar código" : "Unir")}</button>
       </form>
     {/if}
   {/if}

@@ -3,6 +3,7 @@
 
   import { api } from "./api";
   import { store } from "./state.svelte";
+  import { t } from "./i18n.svelte";
   import { explain, plural } from "./words";
 
   const STEPS: Record<string, string> = {
@@ -36,29 +37,29 @@
 {#if store.step !== null}
   <div class="bar" role="status">
     <span class="spin"><LoaderCircle size={18} aria-hidden="true" /></span>
-    <span class="grow">{STEPS[store.step] ?? ""}</span>
-    {#if store.step !== "copy"}<button class="quiet" onclick={() => api.cancel()}>Cancelar</button>{/if}
+    <span class="grow">{t(STEPS[store.step] ?? "")}</span>
+    {#if store.step !== "copy"}<button class="quiet" onclick={() => api.cancel()}>{t("Cancelar")}</button>{/if}
   </div>
 {:else if cause}
   <div class="bar failed" role="alert">
     <TriangleAlert size={18} aria-hidden="true" />
-    <span class="grow selectable"><strong>{store.failed ? "La copia no arrancó, tu servidor sigue igual." : "El servidor no arrancó."}</strong> {explain(cause, store.nameOf)}</span>
-    {#if culprit}<button onclick={() => without(culprit)}>Dejar fuera {store.nameOf(culprit)}</button>{/if}
+    <span class="grow selectable"><strong>{t(store.failed ? "La copia no arrancó, tu servidor sigue igual." : "El servidor no arrancó.")}</strong> {explain(cause, store.nameOf)}</span>
+    {#if culprit}<button onclick={() => without(culprit)}>{t("Dejar fuera {n}", { n: store.nameOf(culprit) })}</button>{/if}
     {#if cause.kind === "eula"}
-      <button class="primary" onclick={() => store.acceptEula()}>Acepto el EULA</button>
+      <button class="primary" onclick={() => store.acceptEula()}>{t("Acepto el EULA")}</button>
     {:else if newer}
-      <button class="primary" onclick={() => withUpdate(newer)}>Actualizar {store.nameOf(newer)}</button>
+      <button class="primary" onclick={() => withUpdate(newer)}>{t("Actualizar {n}", { n: store.nameOf(newer) })}</button>
     {:else if needed && !store.mods.some((m) => m.id === needed)}
-      <button class="primary" onclick={() => store.findOnModrinth(needed, dependent?.side)}>Agregar {needed}</button>
+      <button class="primary" onclick={() => store.findOnModrinth(needed, dependent?.side)}>{t("Agregar {n}", { n: needed })}</button>
     {/if}
-    {#if store.failed && !culprit}<button onclick={() => (store.failed = null)}>Entendido</button>{/if}
+    {#if store.failed && !culprit}<button onclick={() => (store.failed = null)}>{t("Entendido")}</button>{/if}
   </div>
 {:else if store.count > 0}
   <div class="bar">
     <strong class="grow">{plural(store.count, "cambio sin aplicar", "cambios sin aplicar")}</strong>
-    <button class="quiet" onclick={() => store.dropAll()}>Descartar</button>
+    <button class="quiet" onclick={() => store.dropAll()}>{t("Descartar")}</button>
     <button class="primary" onclick={() => store.apply()}>
-      <FlaskConical size={16} aria-hidden="true" />{store.live ? "Apagar, probar y aplicar" : "Probar y aplicar"}
+      <FlaskConical size={16} aria-hidden="true" />{t(store.live ? "Apagar, probar y aplicar" : "Probar y aplicar")}
     </button>
   </div>
 {/if}
