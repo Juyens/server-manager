@@ -63,7 +63,7 @@
   <div class="rows">
     {#if store.item?.shared?.missing}
       <div class="missing" role="status">
-        <span class="grow">{store.installing === store.path ? t("Instalando lo que falta…") : t("Faltan {n} de align.manifest.json.", { n: store.item.shared.missing })}</span>
+        <span class="grow">{store.installing === store.path ? t("Instalando lo que falta…") : t("Faltan {n} de server-manager.json.", { n: store.item.shared.missing })}</span>
         {#if store.installing !== store.path}<button class="quiet" onclick={() => store.installShared(store.path!)}>{t("Instalar")}</button>{/if}
       </div>
     {/if}
