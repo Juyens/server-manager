@@ -78,7 +78,7 @@
   {#if store.library.length === 0}
     <div class="empty">
       <span class="accent"><Logo size={72} /></span>
-      <h1>All Shall Align</h1>
+      <h1>Server Manager</h1>
       <p class="soft">{t("Crea un servidor o una network, o abre la carpeta de uno que ya tengas.")}</p>
       <div class="row wrap">{@render actions(true)}</div>
     </div>

@@ -39,7 +39,7 @@ Real cases from this user's own server: updating in Modrinth App left 9 mods new
 
 ## Brand Commitments
 
-Name: All Shall Align, after the Archspire album (the user names their apps after technical death metal albums; it was Server Mod Manager while it only handled mods). The name shows only in the logo, the title and the empty screen; the interface stays a calm tool, with no metal styling. Drimtim's logo and colors belong to that server, not to the app. Interface text in Spanish, with English as an option. Accent is a cold violet; light and dark follow Windows unless fixed in Ajustes.
+Name: Server Manager, a plain name that says what it does (it was Server Mod Manager while it only handled mods, then All Shall Align). The mark is a stack of three server units. The name shows only in the logo, the title and the empty screen; the interface stays a calm tool, with no metal styling. Drimtim's logo and colors belong to that server, not to the app. Interface text in Spanish, with English as an option. Accent is a cold violet; light and dark follow Windows unless fixed in Ajustes.
 
 ## Evidence on Hand
 

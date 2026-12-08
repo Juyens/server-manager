@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "All Shall Align",
+  "productName": "Server Manager",
   "version": "0.1.0",
   "identifier": "io.github.juyens.server-mod-manager",
   "build": {
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "All Shall Align",
+        "title": "Server Manager",
         "width": 1120,
         "height": 740,
         "minWidth": 720,
@@ -34,7 +34,7 @@
   "plugins": {
     "updater": {
       "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE2N0JFQTQ1MjczMDg3M0QKUldROWh6QW5SZXA3RmoxNkNxV0RaMEgzWFVpM091d2MxNHRVOGFTa0o5T1Vjd0F5RTFuQWNGNW0K",
-      "endpoints": ["https://github.com/Juyens/all-shall-align/releases/latest/download/latest.json"],
+      "endpoints": ["https://github.com/Juyens/server-manager/releases/latest/download/latest.json"],
       "windows": { "installMode": "passive" }
     }
   }

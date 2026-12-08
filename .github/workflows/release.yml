@@ -42,7 +42,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: All Shall Align ${{ github.ref_name }}
+          releaseName: Server Manager ${{ github.ref_name }}
           releaseBody: Descarga el instalador de abajo. Si ya tienes la app, se actualiza sola al abrirla.
           releaseDraft: false
           prerelease: false

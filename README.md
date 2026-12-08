@@ -1,4 +1,4 @@
-# All Shall Align
+# Server Manager
 
 Manage Minecraft servers, their mods or plugins, and Velocity networks from one window.
 
