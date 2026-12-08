@@ -4,7 +4,6 @@ import { tick } from "svelte";
 
 import {
   api,
-  type Cause,
   type Change,
   type ConfigRef,
   type Document,
@@ -13,6 +12,7 @@ import {
   type Item,
   type Mod,
   type NetworkView,
+  type Newer,
   type Online,
   type Pack,
   type Root,
@@ -59,6 +59,7 @@ export type Dialog =
   | "unshare"
   | "delete"
   | "unknown"
+  | "update"
   | null;
 
 const LOG_LIMIT = 2000;
@@ -103,7 +104,11 @@ class Store {
   edits = $state<Record<string, FileEdit>>({});
   /** The step being applied, while it is. */
   step = $state<string | null>(null);
-  failed = $state<Cause | null>(null);
+
+  /** This version of the app, and a newer one if there is. */
+  version = $state("");
+  newer = $state<Newer | null>(null);
+  updating = $state(false);
 
   log = $state<string[]>([]);
 
@@ -162,6 +167,8 @@ class Store {
     this.instances = instances;
     this.library = library;
     this.ready = true;
+    void api.version().then((v) => (this.version = v));
+    void this.checkUpdate(false);
 
     if (settings.current && this.item?.info) {
       this.view = this.item.info.platform === "velocity" ? "network" : "mods";
@@ -343,12 +350,10 @@ class Store {
 
   set(id: string, change: Pending) {
     if (this.step !== null) return;
-    this.failed = null;
     this.pending[id] = change;
   }
 
   drop(id: string) {
-    this.failed = null;
     delete this.pending[id];
   }
 
@@ -395,7 +400,6 @@ class Store {
   }
 
   #keep(file: string, edit: FileEdit) {
-    this.failed = null;
     if (edit.text === null && Object.keys(edit.fields).length === 0) delete this.edits[file];
     else this.edits[file] = edit;
   }
@@ -407,7 +411,6 @@ class Store {
   dropAll() {
     this.pending = {};
     this.edits = {};
-    this.failed = null;
   }
 
   changes(): Change[] {
@@ -445,22 +448,16 @@ class Store {
     }
 
     const n = this.count;
-    this.failed = null;
     this.step = "download";
 
     try {
-      const result = await api.apply($state.snapshot(this.changes()) as Change[]);
-
-      if (result.kind === "failed") {
-        this.failed = result.cause;
-        return;
-      }
+      await api.apply($state.snapshot(this.changes()) as Change[]);
 
       this.dropAll();
       await this.reload();
       // Its manifest may have changed with it.
       await this.refreshLibrary();
-      this.say(`${result.tried ? t("La copia arrancó bien.") + " " : ""}${plural(n, "cambio aplicado", "cambios aplicados")}.`, true);
+      this.say(`${plural(n, "cambio aplicado", "cambios aplicados")}.`, true);
     } catch (e) {
       this.say(failure(e));
       if ((e as Failure).code === "stale") await this.reload();
@@ -495,7 +492,7 @@ class Store {
   }
 
   async acceptEula() {
-    if (await this.run(() => api.acceptEula(this.path!))) this.failed = null;
+    await this.run(() => api.acceptEula(this.path!));
   }
 
   async stopServer() {
@@ -623,6 +620,28 @@ class Store {
       this.say(failure(e));
       return false;
     }
+  }
+
+  /** Look for a newer version; only a check the user asked for says when there is none. */
+  async checkUpdate(asked: boolean) {
+    try {
+      this.newer = await api.checkUpdate();
+    } catch (e) {
+      // Without a network the app works as it is; the next start looks again.
+      if (asked) this.say(failure(e));
+      return;
+    }
+
+    if (this.newer && this.dialog === null) this.dialog = "update";
+    else if (!this.newer && asked) this.say(t("Ya tienes la última versión."));
+  }
+
+  async installUpdate() {
+    this.dialog = null;
+    this.updating = true;
+    // When it works the app closes and opens again in the new version.
+    await this.run(() => api.installUpdate());
+    this.updating = false;
   }
 
   say(text: string, undo = false) {

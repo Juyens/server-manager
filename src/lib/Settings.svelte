@@ -6,6 +6,13 @@
   import { last } from "./words";
 
   let theme = $state<Theme>(savedTheme());
+  let checking = $state(false);
+
+  async function check() {
+    checking = true;
+    await store.checkUpdate(true);
+    checking = false;
+  }
 
   const MEMORY = [2, 3, 4, 6, 8, 10, 12, 16];
   const OTHER = "?";
@@ -142,6 +149,18 @@
   <div class="field">
     <label for="beta">{t("Incluir versiones beta")}</label>
     <input id="beta" class="switch" type="checkbox" role="switch" checked={store.settings.beta} onchange={(e) => store.save({ ...store.settings, beta: e.currentTarget.checked })} />
+  </div>
+  <h2>{t("Aplicación")}</h2>
+  <div class="field">
+    <span>
+      <span class="label">{t("Versión {v}", { v: store.version })}</span>
+      <span class="soft">{t("Se buscan versiones nuevas cada vez que se abre.")}</span>
+    </span>
+    {#if store.newer}
+      <button class="primary" disabled={store.updating} onclick={() => (store.dialog = "update")}>{t("Actualizar a {n}", { n: store.newer.version })}</button>
+    {:else}
+      <button disabled={checking} onclick={check}>{t("Buscar actualizaciones")}</button>
+    {/if}
   </div>
 </main>
 

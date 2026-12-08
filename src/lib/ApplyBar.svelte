@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { FlaskConical, LoaderCircle, TriangleAlert } from "@lucide/svelte";
+  import { Check, LoaderCircle, TriangleAlert } from "@lucide/svelte";
 
   import { api } from "./api";
   import { store } from "./state.svelte";
@@ -8,23 +8,14 @@
 
   const STEPS: Record<string, string> = {
     download: "Descargando",
-    trial: "Probando en una copia de tu servidor",
     copy: "Aplicando",
   };
 
   // Once there are changes to try, how the last start went is old news.
-  const crashed = $derived(store.status.phase === "crashed" && store.count === 0 ? store.status.cause : null);
-  const cause = $derived(store.failed ?? crashed);
+  const cause = $derived(store.status.phase === "crashed" && store.count === 0 ? store.status.cause : null);
   const needed = $derived(cause?.kind === "needs" ? cause.needs : null);
   const dependent = $derived(cause?.kind === "needs" ? store.mods.find((m) => m.id === cause.id) : undefined);
-  // The change to blame: the mod that failed, or the one it misses.
-  const culprit = $derived([cause && "id" in cause ? cause.id : null, needed].find((id) => id !== null && id in store.pending) ?? null);
   const newer = $derived(needed && needed in store.online.updates && !(needed in store.pending) ? needed : null);
-
-  async function without(id: string) {
-    store.drop(id);
-    if (store.count > 0) await store.apply();
-  }
 
   async function withUpdate(id: string) {
     const m = store.mods.find((x) => x.id === id);
@@ -34,7 +25,12 @@
   }
 </script>
 
-{#if store.step !== null}
+{#if store.updating}
+  <div class="bar" role="status">
+    <span class="spin"><LoaderCircle size={18} aria-hidden="true" /></span>
+    <span class="grow">{t("Actualizando la app a la versión {v}", { v: store.newer?.version ?? "" })}</span>
+  </div>
+{:else if store.step !== null}
   <div class="bar" role="status">
     <span class="spin"><LoaderCircle size={18} aria-hidden="true" /></span>
     <span class="grow">{t(STEPS[store.step] ?? "")}</span>
@@ -43,8 +39,7 @@
 {:else if cause}
   <div class="bar failed" role="alert">
     <TriangleAlert size={18} aria-hidden="true" />
-    <span class="grow selectable"><strong>{t(store.failed ? "La copia no arrancó, tu servidor sigue igual." : "El servidor no arrancó.")}</strong> {explain(cause, store.nameOf)}</span>
-    {#if culprit}<button onclick={() => without(culprit)}>{t("Dejar fuera {n}", { n: store.nameOf(culprit) })}</button>{/if}
+    <span class="grow selectable"><strong>{t("El servidor no arrancó.")}</strong> {explain(cause, store.nameOf)}</span>
     {#if cause.kind === "eula"}
       <button class="primary" onclick={() => store.acceptEula()}>{t("Acepto el EULA")}</button>
     {:else if newer}
@@ -52,14 +47,13 @@
     {:else if needed && !store.mods.some((m) => m.id === needed)}
       <button class="primary" onclick={() => store.findOnModrinth(needed, dependent?.side)}>{t("Agregar {n}", { n: needed })}</button>
     {/if}
-    {#if store.failed && !culprit}<button onclick={() => (store.failed = null)}>{t("Aceptar")}</button>{/if}
   </div>
 {:else if store.count > 0}
   <div class="bar">
     <strong class="grow">{plural(store.count, "cambio sin aplicar", "cambios sin aplicar")}</strong>
     <button class="quiet" onclick={() => store.dropAll()}>{t("Descartar")}</button>
     <button class="primary" onclick={() => store.apply()}>
-      <FlaskConical size={16} aria-hidden="true" />{t(store.live ? "Apagar, probar y aplicar" : "Probar y aplicar")}
+      <Check size={16} aria-hidden="true" />{t(store.live ? "Apagar y aplicar" : "Aplicar")}
     </button>
   </div>
 {/if}

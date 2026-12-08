@@ -96,6 +96,18 @@
   <Confirm title={t("Hay {n}", { n: players })} text={t("El mundo se guarda antes de apagar.")} no={t("Cancelar")} yes={t("Apagar y desconectar")} onyes={() => store.stopServer()} />
 {:else if store.dialog === "apply"}
   <Confirm title={t("Hay {n}", { n: players })} text={t("Para cambiar mods hay que apagar el servidor.")} no={t("Cancelar")} yes={t("Apagar y aplicar")} onyes={() => store.apply()} />
+{:else if store.dialog === "update" && store.newer}
+  <Confirm
+    title={t("Hay una versión nueva: {v}", { v: store.newer.version })}
+    text={t(
+      store.count > 0
+        ? "Se descarga, los servidores encendidos se apagan guardando el mundo y la app se abre en la versión nueva. Los cambios sin aplicar se pierden."
+        : "Se descarga, los servidores encendidos se apagan guardando el mundo y la app se abre en la versión nueva.",
+    )}
+    no={t("Más tarde")}
+    yes={t("Actualizar y reiniciar")}
+    onyes={() => void store.installUpdate()}
+  />
 {:else if store.dialog === "close"}
   <Confirm
     title={t(store.step !== null ? "Se están aplicando cambios" : "El servidor está encendido")}

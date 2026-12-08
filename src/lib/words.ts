@@ -63,6 +63,7 @@ const FAILURES: Record<string, string> = {
   folder_not_empty: "La carpeta {d} ya tiene archivos. Elige otro nombre.",
   first_start: "El servidor se creó pero no terminó de arrancar. {d}",
   install: "El instalador falló. {d}",
+  update: "No se pudo actualizar la app. {d}",
 };
 
 export function failure(e: unknown): string {

@@ -4,6 +4,7 @@
 mod commands;
 mod server;
 mod state;
+mod update;
 
 use tauri::{Emitter, Manager, WindowEvent};
 
@@ -19,6 +20,8 @@ fn main() {
             }
         }))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(update::Found::default())
         .setup(|app| {
             let config = app.path().app_config_dir()?;
             let cache = app.path().app_cache_dir()?;
@@ -86,6 +89,9 @@ fn main() {
             commands::network_online,
             commands::join_with_code,
             commands::quit,
+            update::version,
+            update::check_update,
+            update::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("the window could not be created");

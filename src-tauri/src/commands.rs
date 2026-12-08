@@ -11,7 +11,6 @@ use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Serialize};
 use smm_core::config::{self, ConfigRef, Document};
 use smm_core::create::{self, Blueprint};
-use smm_core::diagnose::Cause;
 use smm_core::error::{Code, Error, Result};
 use smm_core::manifest;
 use smm_core::modrinth::{Hit, Known, Target};
@@ -22,7 +21,6 @@ use smm_core::platform::Platform;
 use smm_core::process::Tuning;
 use smm_core::settings::{self, Entry, Settings};
 use smm_core::sources::Sources;
-use smm_core::trial::{self, Outcome};
 use smm_core::{export as packing, jar, java, process, transaction};
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_dialog::DialogExt;
@@ -86,13 +84,6 @@ pub struct Online {
     projects: BTreeMap<String, String>,
     /// Pictures of the projects, by mod.
     icons: BTreeMap<String, String>,
-}
-
-#[derive(Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum Applied {
-    Done { tried: bool },
-    Failed { cause: Cause },
 }
 
 #[derive(Serialize)]
@@ -567,7 +558,7 @@ pub fn search(app: State<App>, text: String) -> Result<Vec<Hit>> {
 }
 
 #[tauri::command(async)]
-pub fn apply(handle: AppHandle, app: State<App>, changes: Vec<Change>) -> Result<Applied> {
+pub fn apply(handle: AppHandle, app: State<App>, changes: Vec<Change>) -> Result<()> {
     let roots = app.roots()?;
     let _turn = app.turn(&roots.server)?;
     let pack = Pack::load(&roots)?;
@@ -590,22 +581,10 @@ pub fn apply(handle: AppHandle, app: State<App>, changes: Vec<Change>) -> Result
     }
     .plan(&changes)?;
 
-    let tried = ops
+    // Changes go straight in: Undo brings the server back if one breaks it.
+    let touches_server = ops
         .iter()
         .any(|o| o.root() == Root::Server && !o.rel().starts_with(".smm"));
-
-    if tried {
-        step("trial");
-        let scratch = fresh(&app.work.join("trial"))?;
-        let launch = app.launch(&roots, &pack.info)?;
-        let outcome = trial::run(&roots.server, &pack.info, &ops, &launch, &scratch, &app.cancel);
-        // It holds a copy of the server's settings; do not leave it around.
-        let _ = fs::remove_dir_all(&scratch);
-
-        if let Outcome::Fails(cause) = outcome? {
-            return Ok(Applied::Failed { cause });
-        }
-    }
 
     step("copy");
     drop(app.take_undo(&roots.server));
@@ -615,11 +594,11 @@ pub fn apply(handle: AppHandle, app: State<App>, changes: Vec<Change>) -> Result
 
     // A server that keeps its list in a manifest keeps it current. The change
     // itself went in already, so a list that cannot be written waits for the next.
-    if tried && manifest::load(&roots.server).is_ok_and(|m| m.is_some()) {
+    if touches_server && manifest::load(&roots.server).is_ok_and(|m| m.is_some()) {
         let _ = write_manifest(&app, &roots.server);
     }
 
-    Ok(Applied::Done { tried })
+    Ok(())
 }
 
 #[tauri::command]
@@ -1027,16 +1006,21 @@ pub fn join_with_code(app: State<App>, code: String, online_mode: bool) -> Resul
 #[tauri::command(async)]
 pub fn quit(handle: AppHandle, app: State<App>) -> Result<()> {
     app.cancel.store(true, Ordering::Relaxed);
+    stop_all(&handle, &app)?;
+    handle.exit(0);
 
+    Ok(())
+}
+
+/// Stop every server, saving its world, and wait for the work under way to end.
+pub fn stop_all(handle: &AppHandle, app: &App) -> Result<()> {
     for path in app.running() {
-        app.server(&path).stop(&handle)?;
+        app.server(&path).stop(handle)?;
     }
 
     while app.busy() {
         std::thread::sleep(std::time::Duration::from_millis(100));
     }
-
-    handle.exit(0);
 
     Ok(())
 }

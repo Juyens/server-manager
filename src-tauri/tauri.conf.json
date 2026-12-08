@@ -28,6 +28,14 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"]
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/icon.ico"],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE2N0JFQTQ1MjczMDg3M0QKUldROWh6QW5SZXA3RmoxNkNxV0RaMEgzWFVpM091d2MxNHRVOGFTa0o5T1Vjd0F5RTFuQWNGNW0K",
+      "endpoints": ["https://github.com/Juyens/all-shall-align/releases/latest/download/latest.json"],
+      "windows": { "installMode": "passive" }
+    }
   }
 }

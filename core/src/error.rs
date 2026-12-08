@@ -37,6 +37,8 @@ pub enum Code {
     /// A first start that never got ready.
     FirstStart,
     Install,
+    /// The app could not look for, download or install a new version of itself.
+    Update,
 }
 
 impl Error {

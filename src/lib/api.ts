@@ -103,8 +103,6 @@ export type Cause =
   | { kind: "timeout" }
   | { kind: "unknown"; line: string };
 
-export type Applied = { kind: "done"; tried: boolean } | { kind: "failed"; cause: Cause };
-
 export interface Entry {
   path: string;
   instance: string | null;
@@ -191,6 +189,12 @@ export interface Failure {
   detail: string;
 }
 
+/** A version of the app newer than the one running. */
+export interface Newer {
+  version: string;
+  notes: string | null;
+}
+
 export const api = {
   settings: () => invoke<{ settings: Settings; instances: string[]; library: Item[] }>("settings"),
   library: () => invoke<Item[]>("library_list"),
@@ -216,7 +220,7 @@ export const api = {
   saveStartScript: (old: string | null, name: string, content: string) => invoke<void>("save_start_script", { old, name, content }),
   openConfig: (at: ConfigRef) => invoke<Document>("open_config", { at }),
   search: (text: string) => invoke<Hit[]>("search", { text }),
-  apply: (changes: Change[]) => invoke<Applied>("apply", { changes }),
+  apply: (changes: Change[]) => invoke<void>("apply", { changes }),
   cancel: () => invoke<void>("cancel"),
   undo: () => invoke<void>("undo"),
   export: () => invoke<number | null>("export"),
@@ -242,4 +246,7 @@ export const api = {
   networkOnline: (proxy: string, onlineMode: boolean) => invoke<NetworkView>("network_online", { proxy, onlineMode }),
   joinWithCode: (code: string, onlineMode: boolean) => invoke<void>("join_with_code", { code, onlineMode }),
   quit: () => invoke<void>("quit"),
+  version: () => invoke<string>("version"),
+  checkUpdate: () => invoke<Newer | null>("check_update"),
+  installUpdate: () => invoke<void>("install_update"),
 };
