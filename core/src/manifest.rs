@@ -15,17 +15,11 @@ use crate::platform::Platform;
 use crate::sources::{self, Record, Sources};
 use crate::util;
 
-pub const FILE: &str = "server-manager.json";
-/// Its name while the app was called All Shall Align: still read, and renamed
-/// the next time the list is written.
-const OLD_FILE: &str = "align.manifest.json";
+pub const FILE: &str = "manager.manifest.json";
 const SCHEMA: u32 = 1;
 const GITIGNORE: &str = ".gitignore";
 const BEGIN: &str = "# Server Manager keeps the lines from here to its end mark.";
 const END: &str = "# Server Manager: end";
-/// The marks written while the app was called All Shall Align, still recognized.
-const OLD_BEGIN: &str = "# All Shall Align keeps the lines from here to its end mark.";
-const OLD_END: &str = "# All Shall Align: end";
 
 /// What a run fetches or regenerates, or what belongs to one machine. Configs
 /// stay in the repository: they are what it is for.
@@ -116,40 +110,27 @@ fn pin(info: &ServerInfo) -> String {
 
 /// The folder's manifest, if it has one.
 pub fn load(server: &Path) -> Result<Option<Manifest>> {
-    for name in [FILE, OLD_FILE] {
-        let path = server.join(name);
-        let text = match fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(e) if e.kind() == ErrorKind::NotFound => continue,
-            Err(e) => return Err(Error::io(&path, &e)),
-        };
-        let manifest: Manifest =
-            serde_json::from_str(&text).map_err(|e| Error::new(Code::BadConfig, format!("{name}: {e}")))?;
+    let path = server.join(FILE);
+    let text = match fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(Error::io(&path, &e)),
+    };
+    let manifest: Manifest =
+        serde_json::from_str(&text).map_err(|e| Error::new(Code::BadConfig, format!("{FILE}: {e}")))?;
 
-        if manifest.schema > SCHEMA {
-            return Err(Error::new(Code::Unsupported, name));
-        }
-
-        return Ok(Some(manifest));
+    if manifest.schema > SCHEMA {
+        return Err(Error::new(Code::Unsupported, FILE));
     }
 
-    Ok(None)
+    Ok(Some(manifest))
 }
 
 pub fn save(server: &Path, manifest: &Manifest) -> Result<()> {
     let mut text = serde_json::to_string_pretty(manifest).map_err(|e| Error::new(Code::BadConfig, e.to_string()))?;
     text.push('\n');
 
-    util::write_fresh(&server.join(FILE), text.as_bytes())?;
-    remove_file(&server.join(OLD_FILE))
-}
-
-/// Delete a file that may be gone already.
-fn remove_file(path: &Path) -> Result<()> {
-    match fs::remove_file(path) {
-        Err(e) if e.kind() != ErrorKind::NotFound => Err(Error::io(path, &e)),
-        _ => Ok(()),
-    }
+    util::write_fresh(&server.join(FILE), text.as_bytes())
 }
 
 /// Write down every jar of the server a source can give back.
@@ -269,13 +250,17 @@ pub fn ignore(server: &Path, content: &str, unknown: &[String]) -> Result<()> {
 
 /// Stop keeping the list: the manifest goes, and so do the app's ignore rules.
 pub fn remove(server: &Path) -> Result<()> {
-    remove_file(&server.join(FILE))?;
-    remove_file(&server.join(OLD_FILE))?;
+    let manifest = server.join(FILE);
+
+    match fs::remove_file(&manifest) {
+        Err(e) if e.kind() != ErrorKind::NotFound => return Err(Error::io(&manifest, &e)),
+        _ => {}
+    }
 
     let path = server.join(GITIGNORE);
     let text = read_optional(&path)?;
 
-    if text.contains(BEGIN) || text.contains(OLD_BEGIN) {
+    if text.contains(BEGIN) {
         let mut lines = without_block(&text);
 
         while lines.last().is_some_and(String::is_empty) {
@@ -307,9 +292,9 @@ fn without_block(text: &str) -> Vec<String> {
     let mut lines = Vec::new();
 
     for line in text.lines() {
-        if line == BEGIN || line == OLD_BEGIN {
+        if line == BEGIN {
             inside = true;
-        } else if line == END || line == OLD_END {
+        } else if line == END {
             inside = false;
         } else if !inside {
             lines.push(line.to_owned());
@@ -372,19 +357,6 @@ mod tests {
     }
 
     #[test]
-    fn a_list_under_the_old_name_is_read_then_renamed() {
-        let dir = tempfile::tempdir().unwrap();
-        let text = serde_json::to_string(&sample()).unwrap();
-        fs::write(dir.path().join(OLD_FILE), text).unwrap();
-
-        assert_eq!(load(dir.path()).unwrap(), Some(sample()));
-
-        save(dir.path(), &sample()).unwrap();
-        assert!(dir.path().join(FILE).exists());
-        assert!(!dir.path().join(OLD_FILE).exists());
-    }
-
-    #[test]
     fn no_file_is_no_manifest_and_a_newer_one_is_refused() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load(dir.path()).unwrap(), None);
@@ -407,23 +379,6 @@ mod tests {
         assert!(!text.contains("Custom.jar"), "the second scan knew no unknown jar");
         assert!(text.contains("*.jar\n"));
 
-        remove(dir.path()).unwrap();
-        assert_eq!(fs::read_to_string(dir.path().join(GITIGNORE)).unwrap(), "secret.txt\n");
-    }
-
-    #[test]
-    fn rules_written_under_the_old_name_are_replaced_not_doubled() {
-        let dir = tempfile::tempdir().unwrap();
-        let old = format!("secret.txt\n\n{OLD_BEGIN}\n*.jar\n{OLD_END}\n");
-        fs::write(dir.path().join(GITIGNORE), old).unwrap();
-
-        ignore(dir.path(), "plugins", &[]).unwrap();
-        let text = fs::read_to_string(dir.path().join(GITIGNORE)).unwrap();
-        assert!(!text.contains("All Shall Align"));
-        assert_eq!(text.matches(BEGIN).count(), 1);
-
-        remove(dir.path()).unwrap();
-        fs::write(dir.path().join(GITIGNORE), format!("secret.txt\n\n{OLD_BEGIN}\n*.jar\n{OLD_END}\n")).unwrap();
         remove(dir.path()).unwrap();
         assert_eq!(fs::read_to_string(dir.path().join(GITIGNORE)).unwrap(), "secret.txt\n");
     }

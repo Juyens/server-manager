@@ -103,7 +103,7 @@
       <div class="field">
         <label for="share">
           <span class="label">{t("Preparar para GitHub")}</span>
-          <span class="soft">{t(store.plugins ? "Guarda la lista de plugins en server-manager.json y deja los .jar fuera del repositorio." : "Guarda la lista de mods en server-manager.json y deja los .jar fuera del repositorio.")}</span>
+          <span class="soft">{t(store.plugins ? "Guarda la lista de plugins en manager.manifest.json y deja los .jar fuera del repositorio." : "Guarda la lista de mods en manager.manifest.json y deja los .jar fuera del repositorio.")}</span>
         </label>
         <input id="share" class="switch" type="checkbox" role="switch" checked={isShared} onchange={share} />
       </div>

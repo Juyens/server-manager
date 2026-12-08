@@ -71,7 +71,7 @@
 {:else if store.dialog === "unshare"}
   <TypedConfirm
     title={t("¿Dejar de preparar para GitHub?")}
-    text={t("Se borra server-manager.json y las reglas del .gitignore que puso la app. Quien clone el repositorio ya no podrá instalar los mods y plugins en un paso, y los .jar dejan de quedar fuera del repositorio.")}
+    text={t("Se borra manager.manifest.json y las reglas del .gitignore que puso la app. Quien clone el repositorio ya no podrá instalar los mods y plugins en un paso, y los .jar dejan de quedar fuera del repositorio.")}
     name={named}
     yes={t("Dejar de preparar")}
     onyes={(typed) => void store.unshare(typed)}
@@ -87,7 +87,7 @@
 {:else if store.dialog === "unknown"}
   <Confirm
     title={t("Algunos no están en Modrinth ni en Hangar")}
-    text={t("No quedan en server-manager.json, así que se suben al repositorio tal cual: {n}.", { n: store.unknown.join(", ") })}
+    text={t("No quedan en manager.manifest.json, así que se suben al repositorio tal cual: {n}.", { n: store.unknown.join(", ") })}
     no={t("Aceptar")}
     yes=""
     onyes={() => (store.dialog = null)}
