@@ -43,6 +43,6 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: Server Manager ${{ github.ref_name }}
-          releaseBody: Descarga el instalador de abajo. Si ya tienes la app, se actualiza sola al abrirla.
+          releaseBody: Download the installer below. If you already have the app, it updates itself when you open it.
           releaseDraft: false
           prerelease: false
