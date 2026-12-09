@@ -186,6 +186,37 @@ pub fn linked(server: &Path, platform: Platform) -> bool {
     }
 }
 
+/// The code and the proxy's online mode a linked server has, to link it again.
+pub fn link_of(server: &Path, platform: Platform) -> Option<(String, bool)> {
+    match platform {
+        Platform::Paper | Platform::Purpur | Platform::Folia => {
+            let text = fs::read_to_string(server.join(PAPER_GLOBAL)).ok()?;
+            let fields = config::parse(PAPER_GLOBAL, &text);
+            let get = |key: &str| {
+                fields
+                    .iter()
+                    .find(|f| f.section == "proxies.velocity" && f.key == key)
+                    .map(|f| &f.value)
+            };
+
+            match (get("enabled"), get("secret"), get("online-mode")) {
+                (Some(Scalar::Bool(true)), Some(Scalar::Text(code)), online) => {
+                    Some((code.clone(), online != Some(&Scalar::Bool(false))))
+                }
+                _ => None,
+            }
+        }
+        Platform::Fabric => {
+            let doc: DocumentMut = fs::read_to_string(server.join(FABRIC_PROXY)).ok()?.parse().ok()?;
+            let code = doc.get("secret")?.as_str()?.to_owned();
+            let online = doc.get("hackOnlineMode").and_then(Item::as_bool).unwrap_or(true);
+
+            Some((code, online))
+        }
+        _ => None,
+    }
+}
+
 pub fn link(server: &Path, platform: Platform, code: &str, proxy_online: bool, local: bool) -> Result<()> {
     match platform {
         Platform::Paper | Platform::Purpur | Platform::Folia => {

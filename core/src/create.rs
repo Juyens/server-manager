@@ -1,5 +1,6 @@
 //! Make a new server from nothing: the right jar, its first start, its port.
 
+use std::ffi::OsString;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -172,6 +173,179 @@ pub fn create(
     }
 
     Ok(info)
+}
+
+/// Put another server, or another version of it, where one is. What the old
+/// one leaves goes to a folder beside it, returned for the caller to throw
+/// away; on failure everything goes back as it was.
+pub fn reinstall(
+    fetch: &dyn Fetch,
+    plan: &Blueprint,
+    keep_world: bool,
+    java: &Path,
+    step: &dyn Fn(&str),
+    cancel: &AtomicBool,
+) -> Result<PathBuf> {
+    let folder = &plan.folder;
+    let old = ServerInfo::read(folder)?;
+
+    if old.platform.proxy() || plan.platform.proxy() {
+        return Err(Error::new(Code::Unsupported, format!("{:?}", plan.platform)));
+    }
+
+    let aside = aside(folder);
+    fs::create_dir(&aside).at(&aside)?;
+    let worlds = worlds(folder);
+    let keep = Keep {
+        worlds: &worlds,
+        world: keep_world,
+        // Plugins move from one Paper to another; mods are made for one version.
+        swap: old.platform.plugins() && plan.platform.plugins(),
+    };
+    let before: Vec<OsString> = fs::read_dir(folder)
+        .at(folder)?
+        .flatten()
+        .map(|e| e.file_name())
+        .collect();
+    let mut moved: Vec<OsString> = Vec::new();
+    let mut joined: Vec<(PathBuf, PathBuf)> = Vec::new();
+
+    let done = (|| -> Result<()> {
+        for name in &before {
+            if !keep.stays(&name.to_string_lossy()) {
+                fs::rename(folder.join(name), aside.join(name)).at(&folder.join(name))?;
+                moved.push(name.clone());
+            }
+        }
+
+        download(fetch, plan, java, step, cancel)?;
+
+        if keep_world && old.platform.plugins() && !plan.platform.plugins() {
+            joined = join_dimensions(folder, &worlds)?;
+        }
+
+        if plan.eula {
+            step("first_start");
+            first_start(folder, &ServerInfo::read(folder)?, java, cancel)?;
+        }
+
+        Ok(())
+    })();
+
+    match done {
+        Ok(()) => Ok(aside),
+        Err(e) => {
+            let kept: Vec<OsString> = before.into_iter().filter(|n| !moved.contains(n)).collect();
+            put_back(folder, &aside, &kept, &moved, &joined);
+            Err(e)
+        }
+    }
+}
+
+/// What stays in the folder when another server goes in.
+const KEPT: &[&str] = &[
+    "server.properties",
+    "eula.txt",
+    "ops.json",
+    "whitelist.json",
+    "banned-players.json",
+    "banned-ips.json",
+    "usercache.json",
+    "server-icon.png",
+    crate::manifest::FILE,
+];
+
+/// What a Paper-like server makes for itself beside its jar.
+const INSTALLED: &[&str] = &["cache", "libraries", "versions", "logs", "crash-reports"];
+
+struct Keep<'a> {
+    worlds: &'a [String],
+    world: bool,
+    swap: bool,
+}
+
+impl Keep<'_> {
+    fn stays(&self, name: &str) -> bool {
+        if self.worlds.iter().any(|w| w == name) {
+            return self.world;
+        }
+
+        if self.swap {
+            !(name.to_lowercase().ends_with(".jar") || INSTALLED.contains(&name) || process::is_script(name))
+        } else {
+            // A folder kept in git stays one.
+            name.starts_with(".git") || KEPT.contains(&name)
+        }
+    }
+}
+
+/// The world's folders, with the nether and the end as Paper keeps them apart.
+fn worlds(folder: &Path) -> Vec<String> {
+    let level = process::property(folder, "level-name").unwrap_or_else(|| "world".into());
+    let level = level.split(['/', '\\']).next().unwrap_or("world").to_owned();
+
+    vec![format!("{level}_nether"), format!("{level}_the_end"), level]
+}
+
+/// A folder beside the server's that no one has yet.
+fn aside(folder: &Path) -> PathBuf {
+    let name = crate::jar::file_name(folder);
+
+    (1..)
+        .map(|n| {
+            let suffix = if n == 1 { String::new() } else { format!("-{n}") };
+            folder.with_file_name(format!("{name}-before-reinstall{suffix}"))
+        })
+        .find(|p| !p.exists())
+        .unwrap_or_default()
+}
+
+/// Paper splits the nether and the end out of the world; a modded server looks
+/// for them inside it. Returns what moved, to move it back.
+fn join_dimensions(folder: &Path, worlds: &[String]) -> Result<Vec<(PathBuf, PathBuf)>> {
+    let [nether, end, level] = worlds else {
+        return Ok(Vec::new());
+    };
+    let mut joined = Vec::new();
+
+    for (split, dim) in [(nether, "DIM-1"), (end, "DIM1")] {
+        let from = folder.join(split).join(dim);
+        let to = folder.join(level).join(dim);
+
+        if from.is_dir() && !to.exists() && folder.join(level).is_dir() {
+            fs::rename(&from, &to).at(&from)?;
+            joined.push((from, to));
+        }
+    }
+
+    Ok(joined)
+}
+
+/// Undo a reinstall halfway: the new files out, the old ones back.
+fn put_back(folder: &Path, aside: &Path, kept: &[OsString], moved: &[OsString], joined: &[(PathBuf, PathBuf)]) {
+    for (from, to) in joined.iter().rev() {
+        let _ = fs::rename(to, from);
+    }
+
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        if kept.contains(&entry.file_name()) {
+            continue;
+        }
+
+        let path = entry.path();
+
+        if path.is_dir() {
+            let _ = fs::remove_dir_all(&path);
+        } else {
+            let _ = fs::remove_file(&path);
+        }
+    }
+
+    for name in moved {
+        let _ = fs::rename(aside.join(name), folder.join(name));
+    }
+
+    let _ = fs::remove_dir(aside);
 }
 
 /// Put the server's own files in its folder: its jar, or what its installer
@@ -598,6 +772,84 @@ mod tests {
             versions(&Fill, Platform::Paper).unwrap(),
             ["26.3", "26.2", "1.21.11", "1.21.4"]
         );
+    }
+
+    #[test]
+    fn a_reinstall_keeps_the_world_and_the_players() {
+        let worlds = worlds(Path::new("nowhere"));
+        let fresh = Keep {
+            worlds: &worlds,
+            world: true,
+            swap: false,
+        };
+
+        for name in [
+            "world",
+            "world_nether",
+            "server.properties",
+            "ops.json",
+            ".git",
+            "manager.manifest.json",
+        ] {
+            assert!(fresh.stays(name), "{name}");
+        }
+        for name in [
+            "mods",
+            "config",
+            "libraries",
+            "fabric-server.jar",
+            "start.bat",
+            ".fabric",
+        ] {
+            assert!(!fresh.stays(name), "{name}");
+        }
+
+        let swap = Keep {
+            worlds: &worlds,
+            world: false,
+            swap: true,
+        };
+
+        for name in ["plugins", "config", "bukkit.yml", "server.properties"] {
+            assert!(swap.stays(name), "{name}");
+        }
+        for name in [
+            "world",
+            "world_the_end",
+            "paper-1.21.4-232.jar",
+            "cache",
+            "libraries",
+            "run.sh",
+        ] {
+            assert!(!swap.stays(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn a_modded_server_finds_the_nether_paper_kept_apart() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir_all(root.join("world_nether/DIM-1/region")).unwrap();
+        fs::create_dir_all(root.join("world_the_end/DIM1")).unwrap();
+        fs::create_dir_all(root.join("world/DIM1")).unwrap();
+
+        let joined = join_dimensions(root, &worlds(root)).unwrap();
+
+        assert_eq!(joined.len(), 1);
+        assert!(root.join("world/DIM-1/region").is_dir());
+        // The end the world already had is left as it is.
+        assert!(root.join("world_the_end/DIM1").is_dir());
+
+        put_back(
+            root,
+            &root.join("missing"),
+            &["world".into(), "world_nether".into(), "world_the_end".into()],
+            &[],
+            &joined,
+        );
+
+        assert!(root.join("world_nether/DIM-1/region").is_dir());
+        assert!(!root.join("world/DIM-1").exists());
     }
 
     #[test]

@@ -13,6 +13,7 @@
   import ModSheet from "./lib/ModSheet.svelte";
   import Network from "./lib/Network.svelte";
   import Rail from "./lib/Rail.svelte";
+  import ReinstallDialog from "./lib/ReinstallDialog.svelte";
   import SettingsView from "./lib/Settings.svelte";
   import TypedConfirm from "./lib/TypedConfirm.svelte";
   import { api } from "./lib/api";
@@ -84,6 +85,8 @@
     yes={t("Eliminar servidor")}
     onyes={(typed) => void store.deleteServer(typed)}
   />
+{:else if store.dialog === "reinstall" && store.item?.info}
+  <ReinstallDialog info={store.item.info} linked={store.item.linked} />
 {:else if store.dialog === "unknown"}
   <Confirm
     title={t("Algunos no están en Modrinth ni en Hangar")}

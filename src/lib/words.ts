@@ -20,6 +20,23 @@ export const PLATFORMS: Record<Platform, string> = {
   velocity: "Velocity",
 };
 
+/** Game servers the app can make, with what each takes. */
+export const KINDS: [Platform, string][] = [
+  ["paper", "plugins"],
+  ["purpur", "plugins"],
+  ["folia", "plugins, muchos núcleos"],
+  ["fabric", "mods"],
+  ["neo_forge", "mods"],
+  ["forge", "mods"],
+];
+
+/** What making a server is doing, by the step the app reports. */
+export const STEPS: Record<string, string> = {
+  download: "Descargando",
+  install: "Instalando",
+  first_start: "Arrancando una vez para crear sus archivos",
+};
+
 /** Servers that load plugins instead of mods. */
 export const takesPlugins = (p: Platform | undefined) => p === "paper" || p === "purpur" || p === "folia" || p === "velocity";
 

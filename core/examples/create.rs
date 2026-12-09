@@ -1,6 +1,7 @@
 //! Make a server or a network without the window:
 //! cargo run --release --example create -- <platform> <minecraft> <folder> <port>
 //! cargo run --release --example create -- network <minecraft> <folder> <port> <server> [server...]
+//! cargo run --release --example create -- reinstall <minecraft> <folder> <platform> [new-world]
 
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
@@ -16,8 +17,33 @@ fn main() -> smm_core::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let fetch = Http::default();
     let folder = PathBuf::from(&args[2]);
-    let port: u16 = args[3].parse().expect("a port");
     let cancel = AtomicBool::new(false);
+
+    if args[0] == "reinstall" {
+        let platform: Platform = serde_json::from_value(serde_json::json!(args[3])).expect("a platform");
+        let java = java::find(None, java::assumed(&args[1]))?.path;
+        let start = Instant::now();
+        let aside = create::reinstall(
+            &fetch,
+            &Blueprint {
+                platform,
+                minecraft: args[1].clone(),
+                folder: folder.clone(),
+                port: 0,
+                online_mode: false,
+                eula: true,
+                loader: String::new(),
+            },
+            args.get(4).is_none(),
+            &java,
+            &|s| println!("  {s} at {:.0}s", start.elapsed().as_secs_f32()),
+            &cancel,
+        )?;
+        println!("{:?}, the old one in {}", ServerInfo::read(&folder)?, aside.display());
+        return Ok(());
+    }
+
+    let port: u16 = args[3].parse().expect("a port");
     let make = |platform: Platform, folder: PathBuf, port: u16| -> smm_core::Result<ServerInfo> {
         let needs = if platform.proxy() { 21 } else { java::assumed(&args[1]) };
         let java = java::find(None, needs)?.path;

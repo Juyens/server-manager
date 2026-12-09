@@ -209,6 +209,8 @@ export const api = {
   unshare: (path: string, confirm: string) => invoke<void>("unshare", { path, confirm }),
   installShared: (path: string) => invoke<void>("install_shared", { path }),
   deleteServer: (path: string, confirm: string) => invoke<Settings>("delete_server", { path, confirm }),
+  reinstallServer: (path: string, plan: { platform: Platform; minecraft: string; keep_world: boolean }, confirm: string) =>
+    invoke<Settings>("reinstall_server", { path, plan, confirm }),
   pickFolder: () => invoke<string | null>("pick_folder"),
   pickJava: () => invoke<string | null>("pick_java"),
   load: () => invoke<Pack>("load"),

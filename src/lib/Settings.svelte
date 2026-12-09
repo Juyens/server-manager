@@ -108,6 +108,15 @@
         <input id="share" class="switch" type="checkbox" role="switch" checked={isShared} onchange={share} />
       </div>
     {/if}
+    {#if store.item?.info && !store.proxy}
+      <div class="field">
+        <span>
+          <span class="label">{t("Reinstalar servidor")}</span>
+          <span class="soft">{t("Cambia el tipo o la versión. El mundo se puede conservar.")}</span>
+        </span>
+        <button disabled={store.live} onclick={() => (store.dialog = "reinstall")}>{t("Reinstalar")}</button>
+      </div>
+    {/if}
     <div class="field">
       <span>
         <span class="label">{t("Eliminar servidor")}</span>

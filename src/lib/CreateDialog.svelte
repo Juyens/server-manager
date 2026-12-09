@@ -6,23 +6,10 @@
   import { api, type Platform } from "./api";
   import { store } from "./state.svelte";
   import { t } from "./i18n.svelte";
-  import { failure, PLATFORMS } from "./words";
+  import { failure, KINDS, PLATFORMS, STEPS } from "./words";
 
   let { network }: { network: boolean } = $props();
 
-  const KINDS: [Platform, string][] = [
-    ["paper", "plugins"],
-    ["purpur", "plugins"],
-    ["folia", "plugins, muchos núcleos"],
-    ["fabric", "mods"],
-    ["neo_forge", "mods"],
-    ["forge", "mods"],
-  ];
-  const STEPS: Record<string, string> = {
-    download: "Descargando",
-    install: "Instalando",
-    first_start: "Arrancando una vez para crear sus archivos",
-  };
   const NAME = /^[A-Za-z0-9_-]{1,32}$/;
 
   // svelte-ignore state_referenced_locally

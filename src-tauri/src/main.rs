@@ -56,6 +56,7 @@ fn main() {
             commands::unshare,
             commands::install_shared,
             commands::delete_server,
+            commands::reinstall_server,
             commands::pick_folder,
             commands::pick_java,
             commands::load,

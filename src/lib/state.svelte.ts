@@ -58,6 +58,7 @@ export type Dialog =
   | "forget"
   | "unshare"
   | "delete"
+  | "reinstall"
   | "unknown"
   | "update"
   | null;

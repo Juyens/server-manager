@@ -418,6 +418,95 @@ pub fn delete_server(app: State<App>, path: PathBuf, confirm: String) -> Result<
     })
 }
 
+#[derive(Deserialize)]
+pub struct Reinstall {
+    platform: Platform,
+    minecraft: String,
+    keep_world: bool,
+}
+
+/// Put another kind or version of server in this one's folder. What the old
+/// one leaves goes to the Recycle Bin. Asked with the server's name typed out.
+#[tauri::command(async)]
+pub fn reinstall_server(
+    handle: AppHandle,
+    app: State<App>,
+    path: PathBuf,
+    plan: Reinstall,
+    confirm: String,
+) -> Result<Settings> {
+    named(&path, &confirm)?;
+
+    if app.settings().entry(&path).is_none() {
+        return Err(Error::new(Code::NotAServer, path.display().to_string()));
+    }
+
+    if app.server(&path).live() || process::world_in_use(&path) {
+        return Err(Error::new(Code::ServerRunning, ""));
+    }
+
+    let _turn = app.work_turn()?;
+    let old = ServerInfo::read(&path)?;
+    let link = network::link_of(&path, old.platform);
+
+    // Only these let a proxy in without a mod to add first.
+    if link.is_some() && !matches!(plan.platform, Platform::Paper | Platform::Purpur | Platform::Folia) {
+        return Err(Error::new(Code::Unsupported, format!("{:?}", plan.platform)));
+    }
+
+    // Its last change was made to a server that is no longer there.
+    drop(app.take_undo(&path));
+
+    let eula = fs::read_to_string(path.join("eula.txt")).is_ok_and(|t| t.lines().any(|l| l.trim() == "eula=true"));
+    let blueprint = Blueprint {
+        platform: plan.platform,
+        minecraft: plan.minecraft.clone(),
+        folder: path.clone(),
+        port: 0,
+        online_mode: false,
+        eula,
+        loader: String::new(),
+    };
+    let name = jar::file_name(&path);
+    let step = |s: &str| {
+        let _ = handle.emit("create-step", Step { name: &name, step: s });
+    };
+    let java = app.java(java::assumed(&plan.minecraft))?;
+    let aside = create::reinstall(
+        app.modrinth.fetch(),
+        &blueprint,
+        plan.keep_world,
+        &java,
+        &step,
+        &app.cancel,
+    )?;
+
+    // Without a Recycle Bin, as on some network drives, it stays beside the server.
+    let _ = trash::delete(&aside);
+
+    if let Some((code, online)) = link {
+        network::link(&path, plan.platform, &code, online, false)?;
+    }
+
+    // A Modrinth instance is for mods.
+    app.edit(|s| {
+        if plan.platform.plugins()
+            && let Some(entry) = s.servers.iter_mut().find(|e| e.path == path)
+        {
+            entry.instance = None;
+        }
+
+        s.current = Some(path.clone());
+    })?;
+
+    // The manifest still lists what the old server had.
+    if manifest::load(&path)?.is_some() {
+        write_manifest(&app, &path)?;
+    }
+
+    Ok(app.settings())
+}
+
 /// What was typed has to be the server's name, as a last look before something
 /// that cannot be taken back.
 fn named(path: &Path, confirm: &str) -> Result<()> {
