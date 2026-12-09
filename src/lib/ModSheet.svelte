@@ -137,7 +137,7 @@
   .will { display: inline-flex; gap: 6px; align-items: center; }
   .note { display: flex; gap: 8px; align-items: center; padding-top: 14px; }
   .facts { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 270px); gap: 10px 36px; padding: 16px 0 18px; }
-  dl { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px 12px; align-items: baseline; }
+  dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 12px; align-items: baseline; }
   dt { color: var(--soft); }
   dl select { width: 100%; }
   select:disabled { color: var(--soft); }
